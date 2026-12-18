@@ -1,0 +1,23 @@
+services:
+  datavora:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: datavora-app
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATAVORA_RAW_DATA_DIR: /app/data/raw
+      DATAVORA_CLEAN_DATA_DIR: /app/data/clean
+      DATAVORA_ANALYTICS_DATA_DIR: /app/data/analytics
+      DATAVORA_DUCKDB_PATH: /app/data/datavora.duckdb
+      DATAVORA_AUDIT_DB_PATH: /app/data/audit.db
+      DATAVORA_EXPORT_DIR: /app/exports
+    volumes:
+      - ./data:/app/data
+      - ./exports:/app/exports
+    restart: unless-stopped
+

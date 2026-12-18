@@ -1,0 +1,41 @@
+{
+  "theme_id": "sunset",
+  "name": "Sunset",
+  "color_palette": [
+    "#EA580C",
+    "#F97316",
+    "#FB923C",
+    "#DB2777",
+    "#9333EA",
+    "#EAB308",
+    "#DC2626",
+    "#F43F5E",
+    "#C026D3"
+  ],
+  "background": "#FFF7ED",
+  "card_background": "#FFFFFF",
+  "text_color": "#431407",
+  "accent_color": "#EA580C",
+  "font_family": "Georgia, serif",
+  "font_sizes": {
+    "title": 26,
+    "subtitle": 14,
+    "card_title": 15,
+    "body": 13,
+    "kpi_value": 28
+  },
+  "title_style": {
+    "font_weight": "700",
+    "letter_spacing": "-0.01em",
+    "text_transform": "none"
+  },
+  "border_radius": "12px",
+  "shadow": "0 2px 8px rgba(234, 88, 12, 0.10)",
+  "gridline_style": {
+    "showgrid": true,
+    "gridcolor": "#FED7AA",
+    "griddash": "dot"
+  },
+  "plotly_template": "plotly_white"
+}
+

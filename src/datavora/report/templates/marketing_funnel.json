@@ -1,0 +1,28 @@
+{
+  "template_id": "marketing_funnel",
+  "name": "Marketing Funnel",
+  "description": "Acquisition channels, conversion funnel, Sankey flow, and campaign trends.",
+  "preview_layout": [
+    "[KPI][KPI][Gauge]",
+    "[Funnel ][Sankey/Bar]",
+    "[Trend  ][Scatter   ]",
+    "[   Detail Table    ]"
+  ],
+  "pages": [
+    {
+      "page_id": "mkt_overview",
+      "title": "Acquisition & Funnel",
+      "slots": [
+        { "slot_id": "m_kpi_1", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 0, "width": 4, "height": 2, "column_hints": ["sessions", "revenue", "units"] },
+        { "slot_id": "m_kpi_2", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 4, "width": 4, "height": 2, "column_hints": ["conversions", "profit"] },
+        { "slot_id": "m_gauge", "role": "kpi", "preferred_types": ["gauge", "card"], "row": 0, "col": 8, "width": 4, "height": 2, "column_hints": ["bounce", "rate", "score"] },
+        { "slot_id": "m_funnel", "role": "breakdown", "preferred_types": ["funnel", "bar", "donut"], "row": 1, "col": 0, "width": 6, "height": 4, "column_hints": ["channel", "stage", "category"] },
+        { "slot_id": "m_flow", "role": "flow", "preferred_types": ["sankey", "stacked_bar", "treemap"], "row": 1, "col": 6, "width": 6, "height": 4, "column_hints": ["channel", "device", "region"] },
+        { "slot_id": "m_trend", "role": "trend", "preferred_types": ["stacked_area", "line", "area"], "row": 2, "col": 0, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "m_rel", "role": "relationship", "preferred_types": ["scatter", "bubble", "heatmap"], "row": 2, "col": 6, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "m_tbl", "role": "table", "preferred_types": ["table"], "row": 3, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

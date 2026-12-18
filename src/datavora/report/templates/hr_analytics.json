@@ -1,0 +1,28 @@
+{
+  "template_id": "hr_analytics",
+  "name": "HR Analytics",
+  "description": "Workforce metrics, department/role breakdown, compensation distributions, and radar.",
+  "preview_layout": [
+    "[KPI][KPI][MultiKPI]",
+    "[DeptMix][SalaryBox]",
+    "[CorrMat][Radar/Sct]",
+    "[   Roster Table    ]"
+  ],
+  "pages": [
+    {
+      "page_id": "hr_overview",
+      "title": "Workforce Overview",
+      "slots": [
+        { "slot_id": "h_kpi_1", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 0, "width": 4, "height": 2, "column_hints": ["salary", "revenue", "sessions"] },
+        { "slot_id": "h_kpi_2", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 4, "width": 4, "height": 2, "column_hints": ["tenure", "score", "units"] },
+        { "slot_id": "h_multi", "role": "kpi", "preferred_types": ["multi_row_card", "card"], "row": 0, "col": 8, "width": 4, "height": 2, "column_hints": [] },
+        { "slot_id": "h_dept", "role": "breakdown", "preferred_types": ["stacked_bar", "bar", "donut"], "row": 1, "col": 0, "width": 6, "height": 4, "column_hints": ["department", "role", "region"] },
+        { "slot_id": "h_dist", "role": "distribution", "preferred_types": ["box", "violin", "histogram"], "row": 1, "col": 6, "width": 6, "height": 4, "column_hints": ["salary", "tenure"] },
+        { "slot_id": "h_corr", "role": "relationship", "preferred_types": ["correlation_heatmap", "heatmap"], "row": 2, "col": 0, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "h_radar", "role": "relationship", "preferred_types": ["radar", "scatter", "bar"], "row": 2, "col": 6, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "h_tbl", "role": "table", "preferred_types": ["table"], "row": 3, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

@@ -1,0 +1,27 @@
+{
+  "template_id": "financial_overview",
+  "name": "Financial Overview",
+  "description": "Financial performance bridge with KPIs, cashflow waterfall, trends, and pivot matrix.",
+  "preview_layout": [
+    "[KPI][KPI][Gauge]",
+    "[Financial Trend]",
+    "[Waterfall][Stacked]",
+    "[  Pivot Matrix   ]"
+  ],
+  "pages": [
+    {
+      "page_id": "fin_overview",
+      "title": "Financial Overview",
+      "slots": [
+        { "slot_id": "f_kpi_1", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 0, "width": 4, "height": 2, "column_hints": ["revenue", "salary", "amount"] },
+        { "slot_id": "f_kpi_2", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 4, "width": 4, "height": 2, "column_hints": ["profit", "cost", "margin"] },
+        { "slot_id": "f_gauge", "role": "kpi", "preferred_types": ["gauge", "multi_row_card"], "row": 0, "col": 8, "width": 4, "height": 2, "column_hints": ["profit", "revenue"] },
+        { "slot_id": "f_trend", "role": "trend", "preferred_types": ["area", "line", "stacked_area"], "row": 1, "col": 0, "width": 12, "height": 4, "column_hints": [] },
+        { "slot_id": "f_bridge", "role": "breakdown", "preferred_types": ["waterfall", "bar"], "row": 2, "col": 0, "width": 6, "height": 4, "column_hints": ["category", "department", "region"] },
+        { "slot_id": "f_mix", "role": "breakdown", "preferred_types": ["stacked_bar_100", "stacked_bar", "donut"], "row": 2, "col": 6, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "f_matrix", "role": "table", "preferred_types": ["matrix", "table"], "row": 3, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

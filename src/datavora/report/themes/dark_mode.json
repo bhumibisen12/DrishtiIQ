@@ -1,0 +1,41 @@
+{
+  "theme_id": "dark_mode",
+  "name": "Dark Mode",
+  "color_palette": [
+    "#38BDF8",
+    "#818CF8",
+    "#34D399",
+    "#FBBF24",
+    "#F472B6",
+    "#A78BFA",
+    "#FB7185",
+    "#2DD4BF",
+    "#60A5FA"
+  ],
+  "background": "#0F172A",
+  "card_background": "#1E293B",
+  "text_color": "#F8FAFC",
+  "accent_color": "#38BDF8",
+  "font_family": "Inter, sans-serif",
+  "font_sizes": {
+    "title": 26,
+    "subtitle": 14,
+    "card_title": 15,
+    "body": 13,
+    "kpi_value": 28
+  },
+  "title_style": {
+    "font_weight": "600",
+    "letter_spacing": "0em",
+    "text_transform": "none"
+  },
+  "border_radius": "10px",
+  "shadow": "0 4px 12px rgba(0, 0, 0, 0.35)",
+  "gridline_style": {
+    "showgrid": true,
+    "gridcolor": "#334155",
+    "griddash": "dot"
+  },
+  "plotly_template": "plotly_dark"
+}
+

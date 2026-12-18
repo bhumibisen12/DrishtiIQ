@@ -1,0 +1,41 @@
+{
+  "theme_id": "pastel",
+  "name": "Pastel",
+  "color_palette": [
+    "#7DD3FC",
+    "#A7F3D0",
+    "#FDE68A",
+    "#FBCFE8",
+    "#DDD6FE",
+    "#FDBA74",
+    "#99F6E4",
+    "#C4B5FD",
+    "#FCA5A5"
+  ],
+  "background": "#FFFDF9",
+  "card_background": "#FFFFFF",
+  "text_color": "#334155",
+  "accent_color": "#6366F1",
+  "font_family": "Nunito, sans-serif",
+  "font_sizes": {
+    "title": 25,
+    "subtitle": 14,
+    "card_title": 15,
+    "body": 13,
+    "kpi_value": 26
+  },
+  "title_style": {
+    "font_weight": "600",
+    "letter_spacing": "0em",
+    "text_transform": "none"
+  },
+  "border_radius": "14px",
+  "shadow": "0 2px 8px rgba(99, 102, 241, 0.08)",
+  "gridline_style": {
+    "showgrid": true,
+    "gridcolor": "#F1F5F9",
+    "griddash": "dot"
+  },
+  "plotly_template": "plotly_white"
+}
+

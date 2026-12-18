@@ -1,0 +1,23 @@
+{
+  "template_id": "minimal_one_page",
+  "name": "Minimal One-Page",
+  "description": "Streamlined single-page view: 2 KPIs, 1 primary chart, and 1 clean table.",
+  "preview_layout": [
+    "[  KPI 1  ][  KPI 2  ]",
+    "[   Primary Chart    ]",
+    "[    Clean Table     ]"
+  ],
+  "pages": [
+    {
+      "page_id": "minimal_page",
+      "title": "Summary",
+      "slots": [
+        { "slot_id": "min_kpi_1", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 0, "width": 6, "height": 2, "column_hints": [] },
+        { "slot_id": "min_kpi_2", "role": "kpi", "preferred_types": ["card", "multi_row_card"], "row": 0, "col": 6, "width": 6, "height": 2, "column_hints": [] },
+        { "slot_id": "min_main", "role": "trend", "preferred_types": ["line", "bar", "area"], "row": 1, "col": 0, "width": 12, "height": 4, "column_hints": [] },
+        { "slot_id": "min_tbl", "role": "table", "preferred_types": ["table"], "row": 2, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

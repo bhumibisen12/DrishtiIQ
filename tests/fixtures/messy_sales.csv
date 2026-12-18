@@ -1,0 +1,11 @@
+Quarterly Sales Export - Confidential
+Generated: 2026-03-01
+
+order_id;order_date;customer_segment;revenue;notes
+101;2026-01-05;Enterprise;1250.50;Annual contract renewal
+102;2026-01-12;SMB;310.00;Standard onboarding
+103;2026-02-03;Enterprise;980.25;Expansion seats
+104;2026-02-14;Consumer;45.00;Promo code applied
+105;2026-03-01;SMB;;Pending invoice
+105;2026-03-01;SMB;;Pending invoice
+

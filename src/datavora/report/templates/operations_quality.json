@@ -1,0 +1,27 @@
+{
+  "template_id": "operations_quality",
+  "name": "Operations / Quality",
+  "description": "Operational throughput, seasonality calendar heatmap, outlier box plots, and records.",
+  "preview_layout": [
+    "[KPI][KPI][MultiKPI]",
+    "[ Calendar/Trend  ]",
+    "[Histogram][BoxPlot]",
+    "[  Detail Table    ]"
+  ],
+  "pages": [
+    {
+      "page_id": "ops_overview",
+      "title": "Operations & Quality",
+      "slots": [
+        { "slot_id": "o_kpi_1", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 0, "width": 4, "height": 2, "column_hints": ["units", "sessions", "tenure"] },
+        { "slot_id": "o_kpi_2", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 4, "width": 4, "height": 2, "column_hints": ["bounce", "score", "profit"] },
+        { "slot_id": "o_kpi_3", "role": "kpi", "preferred_types": ["multi_row_card", "gauge"], "row": 0, "col": 8, "width": 4, "height": 2, "column_hints": [] },
+        { "slot_id": "o_cal", "role": "trend", "preferred_types": ["calendar_heatmap", "line", "bar"], "row": 1, "col": 0, "width": 12, "height": 4, "column_hints": [] },
+        { "slot_id": "o_hist", "role": "distribution", "preferred_types": ["histogram", "bar"], "row": 2, "col": 0, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "o_box", "role": "distribution", "preferred_types": ["box", "violin", "bar"], "row": 2, "col": 6, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "o_tbl", "role": "table", "preferred_types": ["table"], "row": 3, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

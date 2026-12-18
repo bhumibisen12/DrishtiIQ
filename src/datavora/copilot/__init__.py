@@ -1,0 +1,62 @@
+"""Dashboard Copilot: plain-English structured editing & validated SQL Q&A."""
+
+from __future__ import annotations
+
+from datavora.copilot.applier import apply_copilot_plan
+from datavora.copilot.models import (
+    AddFilterOp,
+    AddPageOp,
+    AddVisualOp,
+    ChangeChartTypeOp,
+    ClearFiltersOp,
+    CopilotChatTurn,
+    CopilotExecutionResult,
+    CopilotOperation,
+    CopilotPlan,
+    ExplainOp,
+    MoveVisualOp,
+    RedoOp,
+    RemoveFilterOp,
+    RemoveVisualOp,
+    ResizeVisualOp,
+    SetAggregationOp,
+    SetDateGrainOp,
+    SetSortOp,
+    SetTemplateOp,
+    SetThemeOp,
+    SetTitleOp,
+    SetTopNOp,
+    UndoOp,
+    UpdateVisualOp,
+)
+from datavora.copilot.planner import parse_copilot_command_offline, plan_dashboard_edit
+
+__all__ = [
+    "AddFilterOp",
+    "AddPageOp",
+    "AddVisualOp",
+    "ChangeChartTypeOp",
+    "ClearFiltersOp",
+    "CopilotChatTurn",
+    "CopilotExecutionResult",
+    "CopilotOperation",
+    "CopilotPlan",
+    "ExplainOp",
+    "MoveVisualOp",
+    "RedoOp",
+    "RemoveFilterOp",
+    "RemoveVisualOp",
+    "ResizeVisualOp",
+    "SetAggregationOp",
+    "SetDateGrainOp",
+    "SetSortOp",
+    "SetTemplateOp",
+    "SetThemeOp",
+    "SetTitleOp",
+    "SetTopNOp",
+    "UndoOp",
+    "UpdateVisualOp",
+    "apply_copilot_plan",
+    "parse_copilot_command_offline",
+    "plan_dashboard_edit",
+]

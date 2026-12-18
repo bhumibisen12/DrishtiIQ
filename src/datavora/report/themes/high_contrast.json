@@ -1,0 +1,41 @@
+{
+  "theme_id": "high_contrast",
+  "name": "High Contrast",
+  "color_palette": [
+    "#0052CC",
+    "#D91E18",
+    "#00875A",
+    "#FF991F",
+    "#6554C0",
+    "#00B8D9",
+    "#172B4D",
+    "#DE350B",
+    "#006644"
+  ],
+  "background": "#FFFFFF",
+  "card_background": "#FFFFFF",
+  "text_color": "#000000",
+  "accent_color": "#0052CC",
+  "font_family": "Arial, sans-serif",
+  "font_sizes": {
+    "title": 28,
+    "subtitle": 15,
+    "card_title": 16,
+    "body": 14,
+    "kpi_value": 30
+  },
+  "title_style": {
+    "font_weight": "800",
+    "letter_spacing": "0em",
+    "text_transform": "none"
+  },
+  "border_radius": "4px",
+  "shadow": "0 0 0 2px #000000",
+  "gridline_style": {
+    "showgrid": true,
+    "gridcolor": "#94A3B8",
+    "griddash": "solid"
+  },
+  "plotly_template": "plotly_white"
+}
+

@@ -1,0 +1,35 @@
+{
+  "template_id": "sales_performance",
+  "name": "Sales Performance",
+  "description": "Two-page commercial layout covering revenue trends, geography, Pareto, and mix.",
+  "preview_layout": [
+    "[KPI][KPI][KPI]",
+    "[Revenue Trend]",
+    "[Region][Map/Mix]",
+    "Page 2: [Pareto][Table]"
+  ],
+  "pages": [
+    {
+      "page_id": "sales_overview",
+      "title": "Sales Overview",
+      "slots": [
+        { "slot_id": "s_kpi_1", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 0, "width": 4, "height": 2, "column_hints": ["revenue", "sales", "amount"] },
+        { "slot_id": "s_kpi_2", "role": "kpi", "preferred_types": ["card"], "row": 0, "col": 4, "width": 4, "height": 2, "column_hints": ["profit", "margin", "conversions"] },
+        { "slot_id": "s_kpi_3", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 8, "width": 4, "height": 2, "column_hints": ["units", "orders", "sessions"] },
+        { "slot_id": "s_trend", "role": "trend", "preferred_types": ["combo", "line", "area"], "row": 1, "col": 0, "width": 12, "height": 4, "column_hints": ["revenue", "sales"] },
+        { "slot_id": "s_geo", "role": "geo", "preferred_types": ["map", "bar", "treemap"], "row": 2, "col": 0, "width": 6, "height": 4, "column_hints": ["country", "region", "state", "city"] },
+        { "slot_id": "s_mix", "role": "breakdown", "preferred_types": ["stacked_bar", "donut", "bar"], "row": 2, "col": 6, "width": 6, "height": 4, "column_hints": ["category", "channel"] }
+      ]
+    },
+    {
+      "page_id": "sales_pareto",
+      "title": "Drivers & Detail",
+      "slots": [
+        { "slot_id": "s_pareto", "role": "breakdown", "preferred_types": ["pareto", "waterfall", "bar"], "row": 0, "col": 0, "width": 6, "height": 4, "column_hints": ["sku", "product", "category"] },
+        { "slot_id": "s_scatter", "role": "relationship", "preferred_types": ["bubble", "scatter"], "row": 0, "col": 6, "width": 6, "height": 4, "column_hints": ["revenue", "profit", "units"] },
+        { "slot_id": "s_tbl", "role": "table", "preferred_types": ["table"], "row": 1, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

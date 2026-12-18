@@ -1,0 +1,40 @@
+{
+  "theme_id": "minimal_mono",
+  "name": "Minimal Mono",
+  "color_palette": [
+    "#18181B",
+    "#3F3F46",
+    "#52525B",
+    "#71717A",
+    "#A1A1AA",
+    "#27272A",
+    "#D4D4D8",
+    "#09090B"
+  ],
+  "background": "#FAFAFA",
+  "card_background": "#FFFFFF",
+  "text_color": "#18181B",
+  "accent_color": "#18181B",
+  "font_family": "JetBrains Mono, monospace",
+  "font_sizes": {
+    "title": 24,
+    "subtitle": 13,
+    "card_title": 14,
+    "body": 12,
+    "kpi_value": 26
+  },
+  "title_style": {
+    "font_weight": "600",
+    "letter_spacing": "0.02em",
+    "text_transform": "uppercase"
+  },
+  "border_radius": "2px",
+  "shadow": "0 1px 2px rgba(24, 24, 27, 0.06)",
+  "gridline_style": {
+    "showgrid": false,
+    "gridcolor": "#E4E4E7",
+    "griddash": "dot"
+  },
+  "plotly_template": "plotly_white"
+}
+

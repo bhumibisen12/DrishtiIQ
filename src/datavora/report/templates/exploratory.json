@@ -1,0 +1,32 @@
+{
+  "template_id": "exploratory",
+  "name": "Exploratory",
+  "description": "Analyst workspace exploring correlations, scatter/bubble relationships, and distributions.",
+  "preview_layout": [
+    "[CorrMatrix][Scatter/Bub]",
+    "[Histogram ][Box / Violin]",
+    "Page 2: [Trend][Breakdown][Table]"
+  ],
+  "pages": [
+    {
+      "page_id": "exp_stats",
+      "title": "Statistical Exploration",
+      "slots": [
+        { "slot_id": "e_corr", "role": "relationship", "preferred_types": ["correlation_heatmap", "heatmap"], "row": 0, "col": 0, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "e_sct", "role": "relationship", "preferred_types": ["bubble", "scatter"], "row": 0, "col": 6, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "e_hist", "role": "distribution", "preferred_types": ["histogram"], "row": 1, "col": 0, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "e_box", "role": "distribution", "preferred_types": ["violin", "box"], "row": 1, "col": 6, "width": 6, "height": 4, "column_hints": [] }
+      ]
+    },
+    {
+      "page_id": "exp_data",
+      "title": "Trends & Records",
+      "slots": [
+        { "slot_id": "e_trend", "role": "trend", "preferred_types": ["line", "area", "bar"], "row": 0, "col": 0, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "e_brk", "role": "breakdown", "preferred_types": ["bar", "treemap", "donut"], "row": 0, "col": 6, "width": 6, "height": 4, "column_hints": [] },
+        { "slot_id": "e_tbl", "role": "table", "preferred_types": ["table"], "row": 1, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+      ]
+    }
+  ]
+}
+

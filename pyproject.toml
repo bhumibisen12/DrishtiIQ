@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datavora"
+version = "0.1.0"
+description = "AI-powered analytics platform with deterministic execution and validated SQL."
+readme = "docs/ARCHITECTURE.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2.0",
+    "polars>=1.0.0",
+    "duckdb>=1.0.0",
+    "pyarrow>=17.0.0",
+    "openpyxl>=3.1.0",
+    "sqlalchemy>=2.0.0",
+    "sqlglot>=25.0.0",
+    "pandera>=0.20.0",
+    "pydantic>=2.7.0",
+    "plotly>=5.22.0",
+    "streamlit>=1.38.0",
+    "python-dotenv>=1.0.0",
+    "loguru>=0.7.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q"
+

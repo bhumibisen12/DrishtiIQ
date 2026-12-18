@@ -1,0 +1,41 @@
+{
+  "theme_id": "forest",
+  "name": "Forest",
+  "color_palette": [
+    "#059669",
+    "#047857",
+    "#10B981",
+    "#14B8A6",
+    "#0284C7",
+    "#65A30D",
+    "#D97706",
+    "#0F766E",
+    "#34D399"
+  ],
+  "background": "#F0FDF4",
+  "card_background": "#FFFFFF",
+  "text_color": "#064E3B",
+  "accent_color": "#059669",
+  "font_family": "Inter, sans-serif",
+  "font_sizes": {
+    "title": 26,
+    "subtitle": 14,
+    "card_title": 15,
+    "body": 13,
+    "kpi_value": 28
+  },
+  "title_style": {
+    "font_weight": "700",
+    "letter_spacing": "-0.01em",
+    "text_transform": "none"
+  },
+  "border_radius": "10px",
+  "shadow": "0 2px 8px rgba(5, 150, 105, 0.08)",
+  "gridline_style": {
+    "showgrid": true,
+    "gridcolor": "#D1FAE5",
+    "griddash": "dot"
+  },
+  "plotly_template": "plotly_white"
+}
+
