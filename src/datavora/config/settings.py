@@ -35,6 +35,7 @@ class Settings(BaseModel):
 
     sql_max_rows: int = Field(default=10_000, ge=1)
     sql_timeout_seconds: int = Field(default=15, ge=1)
+    ui_preview_rows: int = Field(default=100, ge=1)
 
     log_level: str = Field(default="INFO")
     export_dir: Path = Field(default=Path("exports"))
@@ -72,6 +73,9 @@ def get_settings() -> Settings:
         max_file_size_mb=int(os.getenv("DATAVORA_MAX_FILE_SIZE_MB", "100")),
         sql_max_rows=int(os.getenv("DATAVORA_SQL_MAX_ROWS", "10000")),
         sql_timeout_seconds=int(os.getenv("DATAVORA_SQL_TIMEOUT_SECONDS", "15")),
+        ui_preview_rows=int(
+            os.getenv("UI_PREVIEW_ROWS") or os.getenv("DATAVORA_UI_PREVIEW_ROWS") or "100"
+        ),
         log_level=os.getenv("DATAVORA_LOG_LEVEL", "INFO").upper(),
         export_dir=Path(os.getenv("DATAVORA_EXPORT_DIR", "exports")),
     )

@@ -11,6 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from datavora.config.settings import get_settings
 from datavora.report import (
     DATE_DRILL_HIERARCHY,
     SUPPORTED_TEMPLATE_IDS,
@@ -891,7 +892,19 @@ def _render_visual_controls(
             st.rerun()
 
     if vis.visual_id in show_data_set:
-        st.dataframe(prepare_visual_data(effective_vis, scoped_df), use_container_width=True)
+        full_vis_df = prepare_visual_data(effective_vis, scoped_df)
+        preview_limit = get_settings().ui_preview_rows
+        total_rows = len(full_vis_df)
+        shown_rows = min(preview_limit, total_rows)
+        st.caption(f"Showing first {shown_rows} of {total_rows} rows")
+        st.dataframe(full_vis_df.head(preview_limit), use_container_width=True)
+        st.download_button(
+            "Download full CSV",
+            data=full_vis_df.to_csv(index=False).encode("utf-8"),
+            file_name=f"{vis.visual_id}_full.csv",
+            mime="text/csv",
+            key=f"dl_sdata_csv_{vis.visual_id}",
+        )
 
     if vis.visual_id in show_sql_set:
         table_ref = analytics_table or "analytics_dataset"

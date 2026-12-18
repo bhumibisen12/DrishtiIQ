@@ -5,6 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from datavora.config.settings import get_settings
 from datavora.etl import TransformPlan, run_pipeline
 from datavora.report import (
     DashboardValidationError,
@@ -234,13 +235,25 @@ def render_ask_page() -> None:
             df_res = turn.get("df")
             if isinstance(df_res, pd.DataFrame):
                 repair_badge = " | auto-repaired" if turn.get("repaired") else ""
+                preview_limit = get_settings().ui_preview_rows
+                total_rows = len(df_res)
+                shown_rows = min(preview_limit, total_rows)
                 st.caption(
-                    f"Returned {len(df_res)} row(s) in {turn.get('elapsed_ms', 0)} ms{repair_badge}"
+                    f"Returned {total_rows} row(s) in {turn.get('elapsed_ms', 0)} ms"
+                    f"{repair_badge} — Showing first {shown_rows} of {total_rows} rows"
                 )
-                st.dataframe(df_res, use_container_width=True)
+                st.dataframe(df_res.head(preview_limit), use_container_width=True)
 
                 qid = str(turn["id"])
-                if st.button("Add to dashboard", key=f"btn_add_dash_{idx}_{qid}"):
+                b_col1, b_col2 = st.columns(2)
+                b_col1.download_button(
+                    "Download full CSV",
+                    data=df_res.to_csv(index=False).encode("utf-8"),
+                    file_name=f"{qid}_results.csv",
+                    mime="text/csv",
+                    key=f"dl_ask_csv_{idx}_{qid}",
+                )
+                if b_col2.button("Add to dashboard", key=f"btn_add_dash_{idx}_{qid}"):
                     try:
                         vis = _add_visual_to_dashboard_spec(qid, turn["question"], df_res)
                         st.success(f"Added `{vis.title}` to DashboardSpec.")
