@@ -7,9 +7,9 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
+from datavora.ai.client import LLMClient, LLMError, create_llm_client
 from datavora.ai.models import KPI, SuggestedKPI
 from datavora.ai.understanding import load_prompt_template
-from datavora.llm.client import LLMClient, LLMError, create_llm_client
 from datavora.logging_setup import get_logger
 from datavora.report.models import (
     DashboardSpec,

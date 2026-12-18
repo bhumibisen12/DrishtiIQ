@@ -9,8 +9,8 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from datavora.ai.understanding import load_prompt_template
-from datavora.copilot.models import (
+from datavora.ai.client import LLMClient, create_llm_client
+from datavora.ai.copilot_models import (
     AddFilterOp,
     AddPageOp,
     AddVisualOp,
@@ -32,7 +32,7 @@ from datavora.copilot.models import (
     SetTopNOp,
     UndoOp,
 )
-from datavora.llm.client import LLMClient, create_llm_client
+from datavora.ai.understanding import load_prompt_template
 from datavora.logging_setup import get_logger
 from datavora.report.models import DashboardSpec, VisualChartType
 from datavora.report.templates import SUPPORTED_TEMPLATE_IDS, list_templates

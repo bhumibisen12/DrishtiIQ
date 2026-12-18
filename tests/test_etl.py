@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
-from datavora.ai import plan_transforms
+from datavora.ai import MockLLM, plan_transforms
 from datavora.etl import (
     ETLError,
     ETLValidationError,
@@ -21,7 +21,6 @@ from datavora.etl import (
     reproduce_from_plan_json,
     run_pipeline,
 )
-from datavora.llm import MockLLM
 from datavora.profiling import profile_dataframe
 
 

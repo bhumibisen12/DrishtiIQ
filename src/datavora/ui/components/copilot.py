@@ -7,7 +7,7 @@ from collections.abc import Mapping
 import pandas as pd
 import streamlit as st
 
-from datavora.copilot import (
+from datavora.ai import (
     CopilotChatTurn,
     apply_copilot_plan,
     plan_dashboard_edit,

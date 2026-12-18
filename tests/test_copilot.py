@@ -6,14 +6,14 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.copilot import (
+from datavora.ai import (
     CopilotPlan,
     ExplainOp,
+    MockLLM,
     apply_copilot_plan,
     parse_copilot_command_offline,
     plan_dashboard_edit,
 )
-from datavora.llm import MockLLM
 from datavora.profiling import profile_dataframe
 from datavora.report import (
     DashboardSpec,

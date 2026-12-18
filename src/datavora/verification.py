@@ -10,8 +10,9 @@ from typing import Any, Literal
 import duckdb
 import numpy as np
 import pandas as pd
+from pydantic import BaseModel, ConfigDict, Field
 
-from datavora.copilot.models import ExplainOp
+from datavora.ai.copilot_models import ExplainOp
 from datavora.report.filter_engine import FilterState
 from datavora.report.models import VisualSpec
 from datavora.sql_engine.templates import (
@@ -25,7 +26,22 @@ from datavora.sql_engine.templates import (
     yoy_kpi_sql,
 )
 from datavora.sql_engine.validator import validate_sql
-from datavora.verification.models import VerificationResult
+
+
+class VerificationResult(BaseModel):
+    """Comparison outcome between DuckDB execution and an independent Pandas calculation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    matches: bool = Field(..., description="True if DuckDB and Pandas agree within tolerance.")
+    expected: Any = Field(default=None, description="Independent plain-Pandas expected value(s).")
+    actual: Any = Field(default=None, description="DuckDB SQL execution value(s).")
+    tolerance: float = Field(default=1e-4, ge=0.0, description="Numeric comparison tolerance.")
+    reason: str = Field(..., min_length=1, description="Human-readable pass/mismatch summary.")
+    sql_used: str | None = Field(default=None, description="Validated SQL executed for check.")
+    checked_count: int = Field(default=0, ge=0, description="Number of values/rows verified.")
+    max_abs_diff: float = Field(default=0.0, ge=0.0, description="Maximum observed numeric delta.")
+
 
 _IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 

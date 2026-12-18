@@ -9,13 +9,13 @@ from datavora.ai import (
     ColumnDescription,
     DatasetUnderstanding,
     KPIEdit,
+    MockLLM,
     SuggestedKPI,
     get_approved_kpis,
     load_prompt_template,
     review_kpis,
     understand_dataset,
 )
-from datavora.llm import MockLLM
 from datavora.profiling import profile_dataframe
 
 

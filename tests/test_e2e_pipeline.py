@@ -8,6 +8,7 @@ import pandas as pd
 
 from datavora.ai import (
     KPIEdit,
+    MockLLM,
     get_approved_kpis,
     plan_transforms,
     review_kpis,
@@ -20,7 +21,6 @@ from datavora.export import (
     export_powerbi_package_dir,
 )
 from datavora.ingestion import ingest_file
-from datavora.llm import MockLLM
 from datavora.profiling import profile_parquet
 from datavora.report import design_report, render_report
 from datavora.sql_engine import SQLEngine, sum_kpi_sql

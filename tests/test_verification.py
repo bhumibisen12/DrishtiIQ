@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.copilot import ExplainOp, apply_copilot_plan
-from datavora.copilot.models import CopilotPlan
+from datavora.ai import ExplainOp, apply_copilot_plan
+from datavora.ai.copilot_models import CopilotPlan
 from datavora.ingestion import ingest_file
 from datavora.profiling import profile_dataframe
 from datavora.report import (

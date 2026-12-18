@@ -11,9 +11,9 @@ from typing import Any, Literal
 
 import duckdb
 
+from datavora.ai.client import LLMClient, create_llm_client
 from datavora.ai.models import KPI, SuggestedKPI
 from datavora.ai.understanding import load_prompt_template
-from datavora.llm.client import LLMClient, create_llm_client
 from datavora.logging_setup import get_logger
 from datavora.settings import get_settings
 from datavora.sql_engine.audit import QueryAuditLogger

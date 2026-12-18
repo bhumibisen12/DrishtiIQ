@@ -8,8 +8,8 @@ import duckdb
 import pandas as pd
 import pytest
 
+from datavora.ai import MockLLM
 from datavora.ai.models import SuggestedKPI
-from datavora.llm import MockLLM
 from datavora.sql_engine import (
     GeneratedSQL,
     SQLEngine,

@@ -6,8 +6,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
+from datavora.ai import MockLLM
 from datavora.ai.models import SuggestedKPI
-from datavora.llm import MockLLM
 from datavora.report import (
     ReportPage,
     ReportSpec,

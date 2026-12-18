@@ -9,8 +9,7 @@ import pytest
 SCAFFOLD_MODULES = [
     "datavora",
     "datavora.settings",
-    "datavora.llm",
-    "datavora.llm.client",
+    "datavora.ai.client",
     "datavora.ingestion",
     "datavora.ingestion.loader",
     "datavora.profiling",
@@ -18,7 +17,10 @@ SCAFFOLD_MODULES = [
     "datavora.profiling.profiler",
     "datavora.ai",
     "datavora.ai.models",
-    "datavora.ai.planner",
+    "datavora.ai.understanding",
+    "datavora.ai.copilot_models",
+    "datavora.ai.copilot_planner",
+    "datavora.ai.copilot_applier",
     "datavora.etl",
     "datavora.etl.models",
     "datavora.etl.transformer",
@@ -35,6 +37,7 @@ SCAFFOLD_MODULES = [
     "datavora.ui.app",
     "datavora.logging_setup",
     "datavora.models",
+    "datavora.verification",
 ]
 
 

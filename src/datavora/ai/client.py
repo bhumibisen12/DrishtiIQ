@@ -299,7 +299,7 @@ class MockLLM:
             payload = _build_demo_report_payload(user_prompt)
             return response_model.model_validate(payload)
         if response_model.__name__ == "CopilotPlan":
-            from datavora.copilot.planner import parse_copilot_command_offline
+            from datavora.ai.copilot_planner import parse_copilot_command_offline
 
             plan = parse_copilot_command_offline(user_prompt)
             return response_model.model_validate(plan.model_dump())
