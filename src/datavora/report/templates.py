@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from importlib import resources
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,7 +22,7 @@ from datavora.report.recommender import ChartRecommendation, recommend_charts
 
 logger = get_logger(__name__)
 
-_TEMPLATES_DIR = Path(__file__).resolve().parent
+_TEMPLATES_DIR = Path(__file__).resolve().parent / "assets" / "templates"
 
 _LEGACY_TEMPLATE_ALIASES: dict[str, str] = {
     "executive_overview": "executive_summary",
@@ -68,6 +69,16 @@ class DashboardTemplate(BaseModel):
 
 def _load_all_templates() -> dict[str, DashboardTemplate]:
     templates: dict[str, DashboardTemplate] = {}
+    try:
+        templates_root = resources.files("datavora.report").joinpath("assets", "templates")
+        entries = [entry for entry in templates_root.iterdir() if entry.name.endswith(".json")]
+        for entry in sorted(entries, key=lambda item: item.name):
+            tpl = DashboardTemplate.model_validate_json(entry.read_text(encoding="utf-8"))
+            templates[tpl.template_id] = tpl
+        if templates:
+            return templates
+    except (FileNotFoundError, ModuleNotFoundError):
+        pass
     for json_path in sorted(_TEMPLATES_DIR.glob("*.json")):
         tpl = DashboardTemplate.model_validate_json(json_path.read_text(encoding="utf-8"))
         templates[tpl.template_id] = tpl

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
-_THEMES_DIR = Path(__file__).resolve().parent
+_THEMES_DIR = Path(__file__).resolve().parent / "assets" / "themes"
 
 _LEGACY_THEME_ALIASES: dict[str, str] = {
     "clean_light": "powerbi_classic",
@@ -57,6 +58,16 @@ class DashboardTheme(BaseModel):
 
 def _load_all_themes() -> dict[str, DashboardTheme]:
     themes: dict[str, DashboardTheme] = {}
+    try:
+        themes_root = resources.files("datavora.report").joinpath("assets", "themes")
+        entries = [entry for entry in themes_root.iterdir() if entry.name.endswith(".json")]
+        for entry in sorted(entries, key=lambda item: item.name):
+            theme = DashboardTheme.model_validate_json(entry.read_text(encoding="utf-8"))
+            themes[theme.theme_id] = theme
+        if themes:
+            return themes
+    except (FileNotFoundError, ModuleNotFoundError):
+        pass
     for json_path in sorted(_THEMES_DIR.glob("*.json")):
         theme = DashboardTheme.model_validate_json(json_path.read_text(encoding="utf-8"))
         themes[theme.theme_id] = theme

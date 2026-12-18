@@ -14,7 +14,6 @@ from datavora.report.filter_engine import (
     compute_kpi_period_delta,
     extract_selection_values,
 )
-from datavora.report.history import MAX_DASHBOARD_HISTORY, DashboardHistory
 from datavora.report.models import (
     DashboardPage,
     DashboardSpec,
@@ -42,6 +41,8 @@ from datavora.report.renderer import (
     render_visual,
 )
 from datavora.report.storage import (
+    MAX_DASHBOARD_HISTORY,
+    DashboardHistory,
     list_saved_dashboards,
     load_dashboard_spec,
     save_dashboard_spec,
