@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install pinned dependencies from lockfile
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.lock
+          python -m pip install --no-deps -e .
+
+      - name: Verify declared imports
+        run: python scripts/check_deps.py
+
+      - name: Run ruff lint
+        run: python -m ruff check .
+
+      - name: Run ruff format check
+        run: python -m ruff format --check .
+
+      - name: Run pytest (excluding slow benchmarks)
+        run: python -m pytest -v -m "not slow"
+

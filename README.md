@@ -1,5 +1,7 @@
 # Datavora
 
+[![CI](https://github.com/bhumibisen12/DrishtiIQ/actions/workflows/ci.yml/badge.svg)](https://github.com/bhumibisen12/DrishtiIQ/actions/workflows/ci.yml)
+
 **Datavora** is a Python-first, AI-powered analytics platform built on a strict separation of duties: **the LLM only plans** (schema understanding, KPI proposals, typed ETL steps, DuckDB SQL text, and declarative report specifications via Pydantic v2), while **deterministic Python executes** all ingestion, profiling, cleaning, SQL validation, charting, and exports.
 
 ---
