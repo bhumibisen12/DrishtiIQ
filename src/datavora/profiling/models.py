@@ -43,6 +43,13 @@ class ColumnProfile(BaseModel):
     outlier_bounds: dict[str, float] | None = Field(
         default=None, description="IQR lower and upper fences when outliers are evaluated."
     )
+    quantiles: dict[str, Any] | None = Field(
+        default=None, description="Summary quantiles (p25, p50, p75) for numeric/date columns."
+    )
+    pii_type: str | None = Field(
+        default=None,
+        description="Detected PII/sensitive class when detected by heuristics or regex.",
+    )
     top_values: list[dict[str, Any]] = Field(
         default_factory=list, description="Most frequent non-null values with counts."
     )

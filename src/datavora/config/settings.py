@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,6 +22,7 @@ class Settings(BaseModel):
     llm_base_url: str | None = Field(default=None)
     llm_timeout_seconds: int = Field(default=30, ge=1)
     llm_max_retries: int = Field(default=2, ge=0)
+    llm_sample_values: Literal["masked", "none", "raw"] = Field(default="masked")
 
     raw_data_dir: Path = Field(default=Path("data/raw"))
     clean_data_dir: Path = Field(default=Path("data/clean"))
@@ -47,6 +49,12 @@ class Settings(BaseModel):
 def get_settings() -> Settings:
     """Load environment variables from `.env` and return cached `Settings`."""
     load_dotenv(override=False)
+    sample_mode = (
+        os.getenv("LLM_SAMPLE_VALUES") or os.getenv("DATAVORA_LLM_SAMPLE_VALUES") or "masked"
+    )
+    sample_mode = sample_mode.strip().lower()
+    if sample_mode not in {"masked", "none", "raw"}:
+        sample_mode = "masked"
     return Settings(
         llm_provider=os.getenv("DATAVORA_LLM_PROVIDER", "openai"),
         llm_model=os.getenv("DATAVORA_LLM_MODEL", "gpt-4o-mini"),
@@ -54,6 +62,7 @@ def get_settings() -> Settings:
         llm_base_url=os.getenv("DATAVORA_LLM_BASE_URL") or None,
         llm_timeout_seconds=int(os.getenv("DATAVORA_LLM_TIMEOUT_SECONDS", "30")),
         llm_max_retries=int(os.getenv("DATAVORA_LLM_MAX_RETRIES", "2")),
+        llm_sample_values=sample_mode,  # type: ignore[arg-type]
         raw_data_dir=Path(os.getenv("DATAVORA_RAW_DATA_DIR", "data/raw")),
         clean_data_dir=Path(os.getenv("DATAVORA_CLEAN_DATA_DIR", "data/clean")),
         analytics_data_dir=Path(os.getenv("DATAVORA_ANALYTICS_DATA_DIR", "data/analytics")),
