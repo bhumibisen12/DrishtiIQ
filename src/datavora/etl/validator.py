@@ -7,7 +7,7 @@ import pandera.pandas as pa
 from pandera.errors import SchemaError, SchemaErrors
 
 from datavora.etl.models import ETLValidationError, ValidationRuleConfig
-from datavora.utils.logging import get_logger
+from datavora.logging_setup import get_logger
 
 logger = get_logger(__name__)
 

@@ -15,10 +15,10 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from datavora.ai.models import KPI, DatasetUnderstanding, SuggestedKPI
 from datavora.export.powerbi import export_powerbi_package_zip
+from datavora.logging_setup import get_logger
 from datavora.profiling.models import DatasetProfile
 from datavora.report.models import ReportSpec
 from datavora.report.renderer import RenderedVisual
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

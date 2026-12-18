@@ -10,6 +10,7 @@ import pandas as pd
 from datavora.ai.models import KPI, SuggestedKPI
 from datavora.ai.understanding import load_prompt_template
 from datavora.llm.client import LLMClient, LLMError, create_llm_client
+from datavora.logging_setup import get_logger
 from datavora.report.models import (
     DashboardSpec,
     DashboardValidationError,
@@ -20,7 +21,6 @@ from datavora.report.validator import (
     build_fallback_dashboard_spec,
     validate_dashboard_spec,
 )
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

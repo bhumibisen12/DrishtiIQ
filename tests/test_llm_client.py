@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from datavora.config.settings import Settings
 from datavora.llm import LLMError, MockLLM, ProviderLLMClient, create_llm_client
+from datavora.settings import Settings
 
 
 class _SamplePlan(BaseModel):

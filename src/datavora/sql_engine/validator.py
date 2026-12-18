@@ -9,8 +9,8 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.errors import ParseError, TokenError
 
+from datavora.logging_setup import get_logger
 from datavora.sql_engine.models import SQLValidationError
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

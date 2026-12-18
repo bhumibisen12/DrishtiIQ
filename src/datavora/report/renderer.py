@@ -10,10 +10,10 @@ import plotly.express as px
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from datavora.logging_setup import get_logger
 from datavora.report.models import DashboardSpec, ReportValidationError, VisualSpec
 from datavora.report.themes import get_dashboard_theme
 from datavora.report.validator import enforce_layout_order
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

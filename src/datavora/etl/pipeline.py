@@ -8,7 +8,6 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from datavora.config.settings import get_settings
 from datavora.etl.models import (
     ETLError,
     ETLResult,
@@ -17,7 +16,8 @@ from datavora.etl.models import (
 )
 from datavora.etl.transformer import apply_transform_plan
 from datavora.etl.validator import validate_dataframe
-from datavora.utils.logging import get_logger
+from datavora.logging_setup import get_logger
+from datavora.settings import get_settings
 
 logger = get_logger(__name__)
 

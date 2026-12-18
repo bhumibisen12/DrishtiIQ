@@ -13,8 +13,9 @@ import duckdb
 
 from datavora.ai.models import KPI, SuggestedKPI
 from datavora.ai.understanding import load_prompt_template
-from datavora.config.settings import get_settings
 from datavora.llm.client import LLMClient, create_llm_client
+from datavora.logging_setup import get_logger
+from datavora.settings import get_settings
 from datavora.sql_engine.audit import QueryAuditLogger
 from datavora.sql_engine.models import (
     GeneratedSQL,
@@ -24,7 +25,6 @@ from datavora.sql_engine.models import (
     SQLValidationError,
 )
 from datavora.sql_engine.validator import validate_sql
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

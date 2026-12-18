@@ -13,8 +13,8 @@ from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from datavora.config.settings import Settings, get_settings
-from datavora.utils.logging import get_logger
+from datavora.logging_setup import get_logger
+from datavora.settings import Settings, get_settings
 
 logger = get_logger(__name__)
 

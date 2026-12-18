@@ -9,8 +9,8 @@ from pydantic import ValidationError
 from datavora.ai import plan_transforms
 from datavora.etl import ETLError, TransformPlan, run_pipeline
 from datavora.llm import LLMError
+from datavora.logging_setup import get_logger
 from datavora.ui.state import get_active_llm_client
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

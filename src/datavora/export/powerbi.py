@@ -20,9 +20,9 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
 from datavora.ai.models import KPI, DatasetUnderstanding, SuggestedKPI
+from datavora.logging_setup import get_logger
 from datavora.profiling.models import DatasetProfile
 from datavora.report.models import ReportSpec
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

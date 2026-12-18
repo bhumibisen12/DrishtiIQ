@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.config.settings import get_settings
+from datavora.settings import get_settings
 
 
 def _configure_temp_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

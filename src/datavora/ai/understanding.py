@@ -12,9 +12,9 @@ from datavora.ai.models import (
     SuggestedKPI,
 )
 from datavora.llm.client import LLMClient, create_llm_client
+from datavora.logging_setup import get_logger
 from datavora.profiling.models import DatasetProfile
 from datavora.profiling.profiler import build_llm_summary
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

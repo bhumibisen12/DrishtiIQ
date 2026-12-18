@@ -9,8 +9,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from datavora.config.settings import get_settings
 from datavora.ingestion import IngestionError, ingest_database, ingest_file
+from datavora.logging_setup import get_logger
 from datavora.profiling import DatasetProfile
 from datavora.report import (
     DashboardSpec,
@@ -22,6 +22,7 @@ from datavora.report import (
     render_dashboard,
     validate_dashboard_spec,
 )
+from datavora.settings import get_settings
 from datavora.ui.state import (
     compute_data_quality_score,
     get_dashboard_spec,
@@ -29,7 +30,6 @@ from datavora.ui.state import (
     set_dashboard_spec,
     set_ingested_dataset,
 )
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

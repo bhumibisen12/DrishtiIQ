@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 
 from datavora.ai.models import KPI, SuggestedKPI
+from datavora.logging_setup import get_logger
 from datavora.report.models import (
     DashboardSpec,
     DashboardValidationError,
@@ -19,7 +20,6 @@ from datavora.report.models import (
     extract_query_metadata,
 )
 from datavora.report.themes import SUPPORTED_THEME_IDS, is_supported_theme_id
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

@@ -11,10 +11,10 @@ import pandas as pd
 import streamlit as st
 
 from datavora.ai.models import DatasetUnderstanding, SuggestedKPI
-from datavora.config.settings import get_settings
 from datavora.etl.models import ETLResult, TransformPlan
 from datavora.ingestion import IngestionResult, ingest_file
 from datavora.llm import LLMClient, MockLLM, create_llm_client
+from datavora.logging_setup import get_logger
 from datavora.profiling import DatasetProfile, profile_parquet
 from datavora.report import (
     MAX_DASHBOARD_HISTORY,
@@ -22,8 +22,8 @@ from datavora.report import (
     DashboardSpec,
     FilterState,
 )
+from datavora.settings import get_settings
 from datavora.sql_engine import SQLEngine
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

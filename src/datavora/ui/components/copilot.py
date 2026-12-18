@@ -12,6 +12,7 @@ from datavora.copilot import (
     apply_copilot_plan,
     plan_dashboard_edit,
 )
+from datavora.logging_setup import get_logger
 from datavora.profiling import DatasetProfile
 from datavora.report import DashboardSpec
 from datavora.ui.state import (
@@ -24,7 +25,6 @@ from datavora.ui.state import (
     set_filter_state,
     undo_dashboard,
 )
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

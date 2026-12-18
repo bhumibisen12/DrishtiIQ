@@ -12,9 +12,9 @@ from datavora.export import (
     export_powerbi_package,
     export_report_spec_json,
 )
+from datavora.logging_setup import get_logger
 from datavora.report import build_fallback_dashboard_spec, render_dashboard
 from datavora.ui.state import get_dashboard_spec, get_working_dataframe, set_dashboard_spec
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

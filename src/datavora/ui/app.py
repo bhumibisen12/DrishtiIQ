@@ -11,7 +11,8 @@ _SRC_ROOT = Path(__file__).resolve().parents[2]
 if str(_SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(_SRC_ROOT))
 
-from datavora.config.settings import get_settings  # noqa: E402
+from datavora.logging_setup import configure_logging  # noqa: E402
+from datavora.settings import get_settings  # noqa: E402
 from datavora.ui.pages.ask_analyze import render_ask_page  # noqa: E402
 from datavora.ui.pages.clean_data import render_clean_page  # noqa: E402
 from datavora.ui.pages.dashboard import render_dashboard_page  # noqa: E402
@@ -22,7 +23,6 @@ from datavora.ui.state import (  # noqa: E402
     init_session_state,
     load_demo_sales_into_state,
 )
-from datavora.utils.logging import configure_logging  # noqa: E402
 
 
 def _render_sidebar_controls() -> None:

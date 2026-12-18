@@ -8,11 +8,11 @@ import duckdb
 import pandas as pd
 import pytest
 
-from datavora.config.settings import Settings
 from datavora.etl import TransformPlan, run_pipeline
 from datavora.export.powerbi import FolderPowerBIExporter
 from datavora.ingestion import IngestionError, ingest_file
 from datavora.report import ReportSpec
+from datavora.settings import Settings
 from datavora.sql_engine import SQLEngine, SQLValidationError, validate_sql
 
 

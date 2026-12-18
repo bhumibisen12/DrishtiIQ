@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from datavora.config.settings import get_settings
+from datavora.logging_setup import get_logger
 from datavora.report.models import DashboardSpec, DashboardValidationError
-from datavora.utils.logging import get_logger
+from datavora.settings import get_settings
 
 logger = get_logger(__name__)
 

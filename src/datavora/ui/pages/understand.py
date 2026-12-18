@@ -7,8 +7,8 @@ import streamlit as st
 
 from datavora.ai import KPIEdit, get_approved_kpis, review_kpis, understand_dataset
 from datavora.llm import LLMError
+from datavora.logging_setup import get_logger
 from datavora.ui.state import get_active_llm_client
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

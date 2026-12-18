@@ -33,10 +33,10 @@ from datavora.copilot.models import (
     UndoOp,
 )
 from datavora.llm.client import LLMClient, create_llm_client
+from datavora.logging_setup import get_logger
 from datavora.report.models import DashboardSpec, VisualChartType
 from datavora.report.templates import SUPPORTED_TEMPLATE_IDS, list_templates
 from datavora.report.themes import SUPPORTED_THEME_IDS, list_themes
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

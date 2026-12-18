@@ -8,7 +8,6 @@ import pandas as pd
 import pytest
 
 from datavora.ai import DatasetUnderstanding, plan_transforms, understand_dataset
-from datavora.config.settings import get_settings
 from datavora.llm import MockLLM
 from datavora.profiling import (
     build_llm_summary,
@@ -20,6 +19,7 @@ from datavora.profiling import (
     is_valid_phone,
     profile_dataframe,
 )
+from datavora.settings import get_settings
 
 
 def test_pii_regex_and_luhn_positive_and_negative_cases() -> None:

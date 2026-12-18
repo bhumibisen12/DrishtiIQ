@@ -16,9 +16,9 @@ from sqlalchemy import MetaData, Table, create_engine, inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 
-from datavora.config.settings import get_settings
 from datavora.ingestion.models import IngestionError, IngestionResult
-from datavora.utils.logging import get_logger
+from datavora.logging_setup import get_logger
+from datavora.settings import get_settings
 
 logger = get_logger(__name__)
 

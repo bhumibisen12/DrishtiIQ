@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from datavora.logging_setup import get_logger
 from datavora.profiling.models import DatasetProfile
 from datavora.report.models import (
     DashboardSpec,
@@ -17,7 +18,6 @@ from datavora.report.models import (
     VisualSpec,
 )
 from datavora.report.recommender import ChartRecommendation, recommend_charts
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

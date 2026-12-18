@@ -35,6 +35,7 @@ from datavora.copilot.models import (
     UndoOp,
     UpdateVisualOp,
 )
+from datavora.logging_setup import get_logger
 from datavora.profiling import DatasetProfile, profile_dataframe
 from datavora.report.filter_engine import FilterState, apply_filter_state, compatible_chart_types
 from datavora.report.models import (
@@ -48,7 +49,6 @@ from datavora.report.templates import SUPPORTED_TEMPLATE_IDS, apply_template
 from datavora.report.themes import SUPPORTED_THEME_IDS, is_supported_theme_id
 from datavora.report.validator import validate_dashboard_spec
 from datavora.sql_engine import SQLEngine, SQLExecutionError, SQLValidationError, validate_sql
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

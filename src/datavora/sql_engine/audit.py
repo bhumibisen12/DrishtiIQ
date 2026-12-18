@@ -6,8 +6,8 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from datavora.logging_setup import get_logger
 from datavora.sql_engine.models import AuditLogEntry
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

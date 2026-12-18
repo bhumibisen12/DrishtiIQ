@@ -11,7 +11,6 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from datavora.config.settings import get_settings
 from datavora.report import (
     DATE_DRILL_HIERARCHY,
     SUPPORTED_TEMPLATE_IDS,
@@ -40,9 +39,11 @@ from datavora.report import (
     save_dashboard_spec,
     validate_dashboard_spec,
 )
+from datavora.settings import get_settings
 
 if TYPE_CHECKING:
     from datavora.profiling.models import DatasetProfile
+from datavora.logging_setup import get_logger
 from datavora.sql_engine import SQLExecutionError, SQLValidationError
 from datavora.ui.components import render_copilot_panel
 from datavora.ui.state import (
@@ -60,7 +61,6 @@ from datavora.ui.state import (
     sync_slicer_widgets_to_filter_state,
     undo_dashboard,
 )
-from datavora.utils.logging import get_logger
 from datavora.verification import VerificationResult, verify_chart_visual
 
 logger = get_logger(__name__)

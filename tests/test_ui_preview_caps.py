@@ -6,10 +6,10 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.config.settings import get_settings
 from datavora.etl import ETLResult, TransformPlan
 from datavora.profiling import profile_dataframe
 from datavora.report import DashboardSpec, ReportPage, VisualPosition, VisualSpec
+from datavora.settings import get_settings
 
 
 def _large_df(n_rows: int = 250) -> pd.DataFrame:

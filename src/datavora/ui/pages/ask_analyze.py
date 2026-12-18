@@ -5,8 +5,8 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from datavora.config.settings import get_settings
 from datavora.etl import TransformPlan, run_pipeline
+from datavora.logging_setup import get_logger
 from datavora.report import (
     DashboardValidationError,
     ReportPage,
@@ -15,6 +15,7 @@ from datavora.report import (
     build_fallback_dashboard_spec,
     validate_dashboard_spec,
 )
+from datavora.settings import get_settings
 from datavora.sql_engine import SQLExecutionError, SQLValidationError
 from datavora.ui.state import (
     get_active_llm_client,
@@ -23,7 +24,6 @@ from datavora.ui.state import (
     get_working_dataframe,
     set_dashboard_spec,
 )
-from datavora.utils.logging import get_logger
 
 logger = get_logger(__name__)
 

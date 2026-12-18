@@ -11,9 +11,9 @@ from typing import Any, Literal
 
 import pandas as pd
 
-from datavora.config.settings import get_settings
+from datavora.logging_setup import get_logger
 from datavora.profiling.models import ColumnProfile, DatasetProfile
-from datavora.utils.logging import get_logger
+from datavora.settings import get_settings
 
 logger = get_logger(__name__)
 
