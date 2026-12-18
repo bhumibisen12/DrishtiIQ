@@ -42,4 +42,3 @@ def test_all_report_themes_and_templates_load_via_package_resources() -> None:
         template = get_dashboard_template(template_id)
         assert template.template_id == template_id
         assert template.pages
-

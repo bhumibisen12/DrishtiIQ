@@ -1,13 +1,13 @@
 services:
   datavora:
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: deploy/Dockerfile
     container_name: datavora-app
     ports:
       - "8501:8501"
     env_file:
-      - path: .env
+      - path: ../.env
         required: false
     environment:
       DATAVORA_RAW_DATA_DIR: /app/data/raw
@@ -17,7 +17,7 @@ services:
       DATAVORA_AUDIT_DB_PATH: /app/data/audit.db
       DATAVORA_EXPORT_DIR: /app/exports
     volumes:
-      - ./data:/app/data
-      - ./exports:/app/exports
+      - ../data:/app/data
+      - ../exports:/app/exports
     restart: unless-stopped
 

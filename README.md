@@ -10,7 +10,7 @@
 
 - **Multi-Source Ingestion**: Upload `.csv`, multi-sheet `.xlsx`, or `.parquet`, or connect SQLAlchemy databases with auto-detected encoding, delimiter, and header rows, persisted immutably as raw Parquet in `data/raw/<dataset_id>/`.
 - **Deterministic Profiling**: Computes row/column counts, inferred dtypes, semantic types (`id`, `date`, `category`, `measure`, `text`), null %, duplicates, summary stats, IQR outliers, primary key candidates, and a compact JSON summary for the LLM.
-- **AI Dataset Understanding & KPI Review**: Uses externalized markdown prompts (`src/datavora/ai/prompts/*.md`) and a provider-agnostic LLM client (`src/datavora/llm/client.py`) with retries, timeouts, JSON-schema validation, `MockLLM` offline demo mode, and human-in-the-loop KPI approval/editing.
+- **AI Dataset Understanding & KPI Review**: Uses externalized markdown prompts (`src/datavora/ai/prompts/*.md`) and a provider-agnostic LLM client (`src/datavora/ai/client.py`) with retries, timeouts, JSON-schema validation, `MockLLM` offline demo mode, and human-in-the-loop KPI approval/editing.
 - **Deterministic ETL & Pandera Validation**: Executes 10 allowlisted step types (`drop_duplicates`, `fill_nulls`, `cast_type`, `parse_date`, `rename_column`, `trim_text`, `standardize_category`, `filter_rows`, `derive_column`, `aggregate`) across `raw -> clean -> analytics` Parquet layers, loads DuckDB, and validates with Pandera.
 - **Guarded DuckDB SQL Engine**: Parses candidate SQL via `sqlglot` (DuckDB dialect), rejects comments/multi-statements/DDL/DML/file-system functions, enforces table & column allowlists, auto-adds `LIMIT`, enforces query timeouts, retries failed SQL via LLM up to 2 times, includes 8 prebuilt deterministic KPI templates, and logs every query to SQLite.
 - **AI Report Designer & Plotly Dashboard**: Outputs a validated `ReportSpec` (with deterministic fallback if invalid), enforces layout ordering (`card -> trend -> breakdown -> table`), and renders interactive Plotly charts in a multipage Streamlit UI.
@@ -22,16 +22,16 @@
 
 ```mermaid
 flowchart TD
-    U[User: Upload CSV/Excel or DB URL + Prompt] --> ING[ingestion: CSV / XLSX / Parquet / SQLAlchemy]
-    ING --> PROF[profiling: Deterministic Stats -> DatasetProfile]
-    PROF --> LLM[llm/client.py: Provider-Agnostic Wrapper + MockLLM]
+    U[User: Upload CSV/Excel or DB URL + Prompt] --> ING[data/loader.py: CSV / XLSX / Parquet / SQLAlchemy]
+    ING --> PROF[data/profiler.py: Deterministic Stats -> DatasetProfile]
+    PROF --> LLM[ai/client.py: Provider-Agnostic Wrapper + MockLLM]
     U --> LLM
-    LLM --> AI[ai: Understanding + Approved KPIs + TransformPlan]
-    AI --> ETL[etl: 10 Allowlisted Steps + Pandera -> raw/clean/analytics Parquet + DuckDB]
+    LLM --> AI[ai: Understanding + Approved KPIs + TransformPlan + Copilot]
+    AI --> ETL[data/transformer.py + pipeline.py: 10 Allowlisted Steps + Pandera -> raw/clean/analytics Parquet + DuckDB]
     ETL --> VAL[sql_engine/validator.py: sqlglot AST Guardrails]
     AI --> VAL
     VAL --> DUCK[sql_engine/executor.py: DuckDB Timeout + SQLite Audit]
-    DUCK --> REP[report: ReportSpec Validator + Fallback + Plotly Renderer]
+    DUCK --> REP[report: DashboardSpec Validator + Fallback + Plotly Renderer]
     LLM --> REP
     REP --> UI[ui: 6-Page Streamlit Dashboard]
     DUCK --> EXP[export: HTML, PDF, Parquet/CSV, powerbi_package/]
@@ -84,7 +84,7 @@ make run
 
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose -f deploy/docker-compose.yml up --build
 ```
 
 Open `http://localhost:8501` in your browser.
@@ -114,7 +114,7 @@ Open `http://localhost:8501` in your browser.
 
 ## Roadmap
 
-- Polars execution backend option for large-scale ETL transforms (`etl/transformer.py`)
+- Polars execution backend option for large-scale ETL transforms (`data/transformer.py`)
 - PBIP / PBIR Power BI project exporter & Power BI REST API publishing (`export/powerbi.py`)
 - Multi-table join planning across related ingested sheets/database tables
 - Persistent user workspaces and saved dashboard history
