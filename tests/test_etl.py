@@ -1,4 +1,4 @@
-"""Tests for Datavora's deterministic ETL pipeline, Pandera validation, and AI planner."""
+"""Tests for DrishtiIQ's deterministic ETL pipeline, Pandera validation, and AI planner."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
-from datavora.ai import MockLLM, plan_transforms
-from datavora.data import (
+from drishtiiq.ai import MockLLM, plan_transforms
+from drishtiiq.data import (
     ETLError,
     ETLValidationError,
     TransformPlan,
@@ -223,7 +223,7 @@ def test_pipeline_layers_duckdb_idempotency_and_reproducibility(tmp_path: Path) 
         unique_key_columns=["order_id"],
     )
 
-    db_path = tmp_path / "datavora.duckdb"
+    db_path = tmp_path / "drishtiiq.duckdb"
     result_1 = run_pipeline(
         dataset_id="ds_1",
         raw_parquet_path=raw_parquet,
@@ -302,7 +302,7 @@ def test_pandera_validation_fails_on_negative_measure_and_duplicate_key(tmp_path
             clean_validation=strict_rules,
             clean_root=tmp_path / "clean",
             analytics_root=tmp_path / "analytics",
-            duckdb_path=tmp_path / "datavora.duckdb",
+            duckdb_path=tmp_path / "drishtiiq.duckdb",
         )
 
 

@@ -8,7 +8,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from datavora.report import (
+from drishtiiq.report import (
     FilterState,
     VisualSpec,
     apply_filter_state,

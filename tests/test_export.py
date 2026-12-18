@@ -1,4 +1,4 @@
-"""Tests for Datavora's deterministic export module."""
+"""Tests for DrishtiIQ's deterministic export module."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import zipfile
 
 import pandas as pd
 
-from datavora.ai.models import SuggestedKPI
-from datavora.export import (
+from drishtiiq.ai.models import SuggestedKPI
+from drishtiiq.export import (
     export_csv,
     export_html_report,
     export_parquet,
@@ -17,7 +17,7 @@ from datavora.export import (
     export_powerbi_package,
     export_report_spec_json,
 )
-from datavora.report import build_fallback_report_spec, render_report
+from drishtiiq.report import build_fallback_report_spec, render_report
 
 
 def test_all_export_formats_produce_valid_artifacts() -> None:

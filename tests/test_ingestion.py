@@ -1,4 +1,4 @@
-"""Tests for Datavora's ingestion module."""
+"""Tests for DrishtiIQ's ingestion module."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from sqlalchemy import create_engine
 
-from datavora.data import IngestionError, ingest_database, ingest_file
+from drishtiiq.data import IngestionError, ingest_database, ingest_file
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 

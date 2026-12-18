@@ -7,13 +7,13 @@ install:
 	$(PYTHON) -m pip install --no-deps -e .
 
 run:
-	$(PYTHON) -m streamlit run src/datavora/ui/app.py
+	$(PYTHON) -m streamlit run src/drishtiiq/ui/app.py
 
 test:
 	$(PYTHON) -m pytest -v
 
 coverage:
-	$(PYTHON) -m pytest --cov=datavora --cov-report=term-missing
+	$(PYTHON) -m pytest --cov=drishtiiq --cov-report=term-missing
 
 lint:
 	$(PYTHON) -m ruff check .

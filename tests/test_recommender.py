@@ -9,15 +9,15 @@ import plotly.graph_objects as go
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.data import profile_dataframe
-from datavora.report import (
+from drishtiiq.data import profile_dataframe
+from drishtiiq.report import (
     DashboardSpec,
     build_dashboard_from_recommendations,
     recommend_charts,
     render_visual,
     validate_dashboard_spec,
 )
-from datavora.settings import get_settings
+from drishtiiq.settings import get_settings
 
 
 def _sales_dataset() -> pd.DataFrame:
@@ -52,7 +52,7 @@ def _hr_dataset() -> pd.DataFrame:
         rows.append(
             {
                 "employee_id": f"EMP-{idx:04d}",
-                "company_name": "Datavora Corp",  # constant column
+                "company_name": "DrishtiIQ Corp",  # constant column
                 "hire_date": f"202{idx % 5}-{(idx % 12) + 1:02d}-15",
                 "department": departments[idx % len(departments)],
                 "role": roles[idx % len(roles)],
@@ -180,19 +180,19 @@ def test_visual_gallery_ui_adds_selected_and_autobuilds_dashboard(
     tmp_path: Path,
 ) -> None:
     """Post-upload Visual Gallery renders top-12 defaults and builds DashboardSpec."""
-    monkeypatch.setenv("DATAVORA_RAW_DATA_DIR", str(tmp_path / "raw"))
-    monkeypatch.setenv("DATAVORA_CLEAN_DATA_DIR", str(tmp_path / "clean"))
-    monkeypatch.setenv("DATAVORA_ANALYTICS_DATA_DIR", str(tmp_path / "analytics"))
-    monkeypatch.setenv("DATAVORA_DASHBOARDS_DIR", str(tmp_path / "dashboards"))
-    monkeypatch.setenv("DATAVORA_DUCKDB_PATH", str(tmp_path / "datavora.duckdb"))
-    monkeypatch.setenv("DATAVORA_AUDIT_DB_PATH", str(tmp_path / "audit.db"))
-    monkeypatch.delenv("DATAVORA_LLM_API_KEY", raising=False)
+    monkeypatch.setenv("DRISHTIIQ_RAW_DATA_DIR", str(tmp_path / "raw"))
+    monkeypatch.setenv("DRISHTIIQ_CLEAN_DATA_DIR", str(tmp_path / "clean"))
+    monkeypatch.setenv("DRISHTIIQ_ANALYTICS_DATA_DIR", str(tmp_path / "analytics"))
+    monkeypatch.setenv("DRISHTIIQ_DASHBOARDS_DIR", str(tmp_path / "dashboards"))
+    monkeypatch.setenv("DRISHTIIQ_DUCKDB_PATH", str(tmp_path / "drishtiiq.duckdb"))
+    monkeypatch.setenv("DRISHTIIQ_AUDIT_DB_PATH", str(tmp_path / "audit.db"))
+    monkeypatch.delenv("DRISHTIIQ_LLM_API_KEY", raising=False)
     get_settings.cache_clear()
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.home_upload import render_home_page
 init_session_state()
 render_home_page()
         """,

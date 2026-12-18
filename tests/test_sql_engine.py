@@ -1,4 +1,4 @@
-"""Security and functional tests for Datavora's DuckDB SQL engine."""
+"""Security and functional tests for DrishtiIQ's DuckDB SQL engine."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ import duckdb
 import pandas as pd
 import pytest
 
-from datavora.ai import MockLLM
-from datavora.ai.models import SuggestedKPI
-from datavora.sql_engine import (
+from drishtiiq.ai import MockLLM
+from drishtiiq.ai.models import SuggestedKPI
+from drishtiiq.sql_engine import (
     GeneratedSQL,
     SQLEngine,
     SQLTimeoutError,
@@ -29,7 +29,7 @@ from datavora.sql_engine import (
 
 def _setup_analytics_duckdb(tmp_path: Path) -> tuple[SQLEngine, dict[str, set[str]]]:
     """Create a DuckDB database with an analytics table and a non-analytics raw table."""
-    db_path = tmp_path / "datavora.duckdb"
+    db_path = tmp_path / "drishtiiq.duckdb"
     audit_path = tmp_path / "audit.db"
 
     rows = []

@@ -7,8 +7,8 @@ import json
 import pandas as pd
 import pytest
 
-from datavora.ai import DatasetUnderstanding, MockLLM, plan_transforms, understand_dataset
-from datavora.data import (
+from drishtiiq.ai import DatasetUnderstanding, MockLLM, plan_transforms, understand_dataset
+from drishtiiq.data import (
     build_llm_summary,
     is_valid_aadhaar,
     is_valid_card_number,
@@ -18,7 +18,7 @@ from datavora.data import (
     is_valid_phone,
     profile_dataframe,
 )
-from datavora.settings import get_settings
+from drishtiiq.settings import get_settings
 
 
 def test_pii_regex_and_luhn_positive_and_negative_cases() -> None:

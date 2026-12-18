@@ -9,18 +9,18 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.ai import ExplainOp, apply_copilot_plan
-from datavora.ai.copilot_models import CopilotPlan
-from datavora.data import ingest_file, profile_dataframe
-from datavora.report import (
+from drishtiiq.ai import ExplainOp, apply_copilot_plan
+from drishtiiq.ai.copilot_models import CopilotPlan
+from drishtiiq.data import ingest_file, profile_dataframe
+from drishtiiq.report import (
     DashboardSpec,
     FilterState,
     ReportPage,
     VisualPosition,
     VisualSpec,
 )
-from datavora.ui.state import build_demo_sales_dataframe
-from datavora.verification import (
+from drishtiiq.ui.state import build_demo_sales_dataframe
+from drishtiiq.verification import (
     VerificationResult,
     verify_chart_visual,
     verify_copilot_answer,
@@ -279,8 +279,8 @@ def test_dashboard_on_demand_verify_vs_pandas_button() -> None:
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,

@@ -1,4 +1,4 @@
-"""Tests for Datavora's modular Power BI package exporter."""
+"""Tests for DrishtiIQ's modular Power BI package exporter."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from datavora.ai.models import ColumnDescription, DatasetUnderstanding, SuggestedKPI
-from datavora.data import profile_dataframe
-from datavora.export.powerbi import (
+from drishtiiq.ai.models import ColumnDescription, DatasetUnderstanding, SuggestedKPI
+from drishtiiq.data import profile_dataframe
+from drishtiiq.export.powerbi import (
     FolderPowerBIExporter,
     PowerBIPackageResult,
     export_powerbi_package_dir,
 )
-from datavora.report import ReportSpec, build_fallback_report_spec
+from drishtiiq.report import ReportSpec, build_fallback_report_spec
 
 
 def test_export_powerbi_package_dir_creates_full_structure(tmp_path: Path) -> None:

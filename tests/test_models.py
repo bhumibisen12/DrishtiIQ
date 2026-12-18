@@ -1,11 +1,11 @@
-"""Tests for Datavora's core Pydantic v2 models."""
+"""Tests for DrishtiIQ's core Pydantic v2 models."""
 
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
-from datavora.models import (
+from drishtiiq.models import (
     KPI,
     ColumnProfile,
     DatasetProfile,

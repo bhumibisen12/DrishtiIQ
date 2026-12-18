@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from datavora.ai import (
+from drishtiiq.ai import (
     KPIEdit,
     MockLLM,
     get_approved_kpis,
@@ -14,14 +14,14 @@ from datavora.ai import (
     review_kpis,
     understand_dataset,
 )
-from datavora.data import ValidationRuleConfig, ingest_file, profile_parquet, run_pipeline
-from datavora.export import (
+from drishtiiq.data import ValidationRuleConfig, ingest_file, profile_parquet, run_pipeline
+from drishtiiq.export import (
     export_html_report,
     export_pdf_report,
     export_powerbi_package_dir,
 )
-from datavora.report import design_report, render_report
-from datavora.sql_engine import SQLEngine, sum_kpi_sql
+from drishtiiq.report import design_report, render_report
+from drishtiiq.sql_engine import SQLEngine, sum_kpi_sql
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -72,7 +72,7 @@ def test_end_to_end_csv_to_report_and_exports(tmp_path: Path) -> None:
 
     # 4. AI TransformPlan + deterministic ETL -> DuckDB + Pandera validation
     transform_plan = plan_transforms(profile, approved_kpis=approved_kpis, llm_client=mock_llm)
-    db_path = tmp_path / "datavora.duckdb"
+    db_path = tmp_path / "drishtiiq.duckdb"
     audit_path = tmp_path / "audit.db"
     etl_result = run_pipeline(
         dataset_id=ingestion.dataset_id,

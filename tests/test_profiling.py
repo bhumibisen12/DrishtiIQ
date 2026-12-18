@@ -1,4 +1,4 @@
-"""Tests for Datavora's deterministic profiling module."""
+"""Tests for DrishtiIQ's deterministic profiling module."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from datavora.data import (
+from drishtiiq.data import (
     DatasetProfile,
     build_llm_summary,
     ingest_file,

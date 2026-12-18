@@ -1,6 +1,6 @@
 # How Interactivity Works — Test Checklist
 
-Every interactive control on the Datavora **Dashboard** page is driven by `DashboardSpec` and `FilterState`. Use this checklist to verify behavior manually or in automated tests.
+Every interactive control on the DrishtiIQ **Dashboard** page is driven by `DashboardSpec` and `FilterState`. Use this checklist to verify behavior manually or in automated tests.
 
 ## 1. Cross-Filtering & Cross-Highlight
 - [ ] Click or lasso-select a bar, pie/donut slice, scatter point, or map region on any chart (`on_select="rerun"`).

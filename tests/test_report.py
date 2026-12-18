@@ -1,4 +1,4 @@
-"""Tests for Datavora's AI Report Designer, validation, fallback, and Plotly renderer."""
+"""Tests for DrishtiIQ's AI Report Designer, validation, fallback, and Plotly renderer."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from datavora.ai import MockLLM
-from datavora.ai.models import SuggestedKPI
-from datavora.report import (
+from drishtiiq.ai import MockLLM
+from drishtiiq.ai.models import SuggestedKPI
+from drishtiiq.report import (
     ReportPage,
     ReportSpec,
     ReportValidationError,

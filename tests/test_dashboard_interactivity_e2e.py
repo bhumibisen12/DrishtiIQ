@@ -8,8 +8,8 @@ import duckdb
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from datavora.data import profile_dataframe
-from datavora.report import (
+from drishtiiq.data import profile_dataframe
+from drishtiiq.report import (
     DashboardSpec,
     FilterChip,
     FilterState,
@@ -164,8 +164,8 @@ def test_slicers_cross_filters_and_copilot_stay_synchronized_in_ui() -> None:
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
 
 init_session_state()
 render_dashboard_page()
@@ -241,8 +241,8 @@ def test_removing_cross_filter_chip_bumps_plot_generation() -> None:
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
 
 init_session_state()
 render_dashboard_page()
@@ -273,7 +273,7 @@ render_dashboard_page()
 
 
 def test_no_charts_rendered_outside_dashboard_spec() -> None:
-    ui_root = Path(__file__).resolve().parents[1] / "src" / "datavora" / "ui"
+    ui_root = Path(__file__).resolve().parents[1] / "src" / "drishtiiq" / "ui"
     for py_file in ui_root.rglob("*.py"):
         text = py_file.read_text(encoding="utf-8")
         if "plotly_chart" in text:

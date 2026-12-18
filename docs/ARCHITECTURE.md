@@ -1,6 +1,6 @@
-# Datavora Architecture
+# DrishtiIQ Architecture
 
-Datavora is an AI-powered analytics platform built on a strict separation of responsibilities: **the LLM only plans** (schema interpretation, KPI definitions, transformation steps, SQL text, and report layouts via Pydantic structured outputs), while **deterministic Python code executes** all data ingestion, profiling, ETL, SQL validation/execution, charting, verification, and exports.
+DrishtiIQ is an AI-powered analytics platform built on a strict separation of responsibilities: **the LLM only plans** (schema interpretation, KPI definitions, transformation steps, SQL text, and report layouts via Pydantic structured outputs), while **deterministic Python code executes** all data ingestion, profiling, ETL, SQL validation/execution, charting, verification, and exports.
 
 ## Data-Flow Diagram
 
@@ -27,16 +27,16 @@ flowchart TD
 
 | Module | Responsibility |
 | --- | --- |
-| `datavora.settings` | Environment-driven settings loaded from `.env` (no hardcoded secrets). |
-| `datavora.logging_setup` | Shared secret-redacting structured `loguru` logging setup with stdlib fallback. |
-| `datavora.models` | Top-level schema re-exports across data, AI, SQL, and report models. |
-| `datavora.data` | Consolidated data pipeline: ingestion (`loader.py`), deterministic profiling & PII masking (`profiler.py`), ETL transforms (`transformer.py`, `pipeline.py`, `validator.py`), and shared Pydantic models (`models.py`). |
-| `datavora.ai` | Provider-agnostic LLM wrapper & `MockLLM` (`client.py`), dataset understanding & transform planning (`understanding.py`), Dashboard Copilot (`copilot_models.py`, `copilot_planner.py`, `copilot_applier.py`), and external prompt templates (`prompts/*.md`). |
-| `datavora.sql_engine` | Parses and validates LLM-generated SQL (`sqlglot`: `SELECT`-only, table/column allowlists, row limits), executes on `duckdb` with timeout enforcement, provides prebuilt KPI templates, and writes SQLite audit logs. |
-| `datavora.verification` | Independent plain-Pandas numeric cross-check against DuckDB KPI, visual, and Copilot SQL outputs. |
-| `datavora.report` | Produces, validates, stores, and renders `DashboardSpec` / `ReportSpec` definitions (`designer.py`, `recommender.py`, `renderer.py`, `filter_engine.py`, `storage.py`, `validator.py`), plus JSON themes/templates under `assets/`. |
-| `datavora.export` | Exports HTML/PDF reports, Parquet/CSV datasets, and a Power BI-ready package alongside `report_spec.json`. |
-| `datavora.ui` | Streamlit-only user interface for upload/connection, understanding, ETL, SQL Q&A, interactive dashboarding, and exports. |
+| `drishtiiq.settings` | Environment-driven settings loaded from `.env` (no hardcoded secrets). |
+| `drishtiiq.logging_setup` | Shared secret-redacting structured `loguru` logging setup with stdlib fallback. |
+| `drishtiiq.models` | Top-level schema re-exports across data, AI, SQL, and report models. |
+| `drishtiiq.data` | Consolidated data pipeline: ingestion (`loader.py`), deterministic profiling & PII masking (`profiler.py`), ETL transforms (`transformer.py`, `pipeline.py`, `validator.py`), and shared Pydantic models (`models.py`). |
+| `drishtiiq.ai` | Provider-agnostic LLM wrapper & `MockLLM` (`client.py`), dataset understanding & transform planning (`understanding.py`), Dashboard Copilot (`copilot_models.py`, `copilot_planner.py`, `copilot_applier.py`), and external prompt templates (`prompts/*.md`). |
+| `drishtiiq.sql_engine` | Parses and validates LLM-generated SQL (`sqlglot`: `SELECT`-only, table/column allowlists, row limits), executes on `duckdb` with timeout enforcement, provides prebuilt KPI templates, and writes SQLite audit logs. |
+| `drishtiiq.verification` | Independent plain-Pandas numeric cross-check against DuckDB KPI, visual, and Copilot SQL outputs. |
+| `drishtiiq.report` | Produces, validates, stores, and renders `DashboardSpec` / `ReportSpec` definitions (`designer.py`, `recommender.py`, `renderer.py`, `filter_engine.py`, `storage.py`, `validator.py`), plus JSON themes/templates under `assets/`. |
+| `drishtiiq.export` | Exports HTML/PDF reports, Parquet/CSV datasets, and a Power BI-ready package alongside `report_spec.json`. |
+| `drishtiiq.ui` | Streamlit-only user interface for upload/connection, understanding, ETL, SQL Q&A, interactive dashboarding, and exports. |
 
 ## Core Guardrails
 

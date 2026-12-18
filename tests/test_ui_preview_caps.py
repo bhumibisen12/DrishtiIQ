@@ -6,9 +6,9 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.data import ETLResult, TransformPlan, profile_dataframe
-from datavora.report import DashboardSpec, ReportPage, VisualPosition, VisualSpec
-from datavora.settings import get_settings
+from drishtiiq.data import ETLResult, TransformPlan, profile_dataframe
+from drishtiiq.report import DashboardSpec, ReportPage, VisualPosition, VisualSpec
+from drishtiiq.settings import get_settings
 
 
 def _large_df(n_rows: int = 250) -> pd.DataFrame:
@@ -52,8 +52,8 @@ def test_ask_analyze_dataframe_preview_is_capped_with_full_csv_download(
 
         at = AppTest.from_string(
             """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.ask_analyze import render_ask_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.ask_analyze import render_ask_page
 init_session_state()
 render_ask_page()
             """,
@@ -112,8 +112,8 @@ def test_dashboard_show_data_preview_is_capped_with_full_csv_download(
     get_settings.cache_clear()
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,

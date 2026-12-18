@@ -10,18 +10,18 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora import logging_setup as datavora_logging
-from datavora.data import ETLError, TransformStep, apply_step, profile_dataframe
-from datavora.settings import get_settings
+from drishtiiq import logging_setup as drishtiiq_logging
+from drishtiiq.data import ETLError, TransformStep, apply_step, profile_dataframe
+from drishtiiq.settings import get_settings
 
 
 def _set_tmp_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("DATAVORA_RAW_DATA_DIR", str(tmp_path / "raw"))
-    monkeypatch.setenv("DATAVORA_CLEAN_DATA_DIR", str(tmp_path / "clean"))
-    monkeypatch.setenv("DATAVORA_ANALYTICS_DATA_DIR", str(tmp_path / "analytics"))
-    monkeypatch.setenv("DATAVORA_DASHBOARDS_DIR", str(tmp_path / "dashboards"))
-    monkeypatch.setenv("DATAVORA_DUCKDB_PATH", str(tmp_path / "datavora.duckdb"))
-    monkeypatch.setenv("DATAVORA_AUDIT_DB_PATH", str(tmp_path / "audit.db"))
+    monkeypatch.setenv("DRISHTIIQ_RAW_DATA_DIR", str(tmp_path / "raw"))
+    monkeypatch.setenv("DRISHTIIQ_CLEAN_DATA_DIR", str(tmp_path / "clean"))
+    monkeypatch.setenv("DRISHTIIQ_ANALYTICS_DATA_DIR", str(tmp_path / "analytics"))
+    monkeypatch.setenv("DRISHTIIQ_DASHBOARDS_DIR", str(tmp_path / "dashboards"))
+    monkeypatch.setenv("DRISHTIIQ_DUCKDB_PATH", str(tmp_path / "drishtiiq.duckdb"))
+    monkeypatch.setenv("DRISHTIIQ_AUDIT_DB_PATH", str(tmp_path / "audit.db"))
     get_settings.cache_clear()
 
 
@@ -37,7 +37,7 @@ def test_redact_secrets_masks_api_keys_tokens_and_db_passwords() -> None:
         "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig "
         "key=sk-proj_1234567890abcdef api_key='my_secret_key' password=hunter2"
     )
-    cleaned = datavora_logging.redact_secrets(raw)
+    cleaned = drishtiiq_logging.redact_secrets(raw)
     assert "SuperSecret99" not in cleaned
     assert "eyJhbGciOiJIUzI1NiJ9" not in cleaned
     assert "sk-proj_1234567890abcdef" not in cleaned
@@ -47,7 +47,7 @@ def test_redact_secrets_masks_api_keys_tokens_and_db_passwords() -> None:
     assert "postgresql+psycopg2://admin:***REDACTED***@db.host:5432/prod" in cleaned
 
     safe = "Loaded dataset sales_2026 with 120 rows."
-    assert datavora_logging.redact_secrets(safe) == safe
+    assert drishtiiq_logging.redact_secrets(safe) == safe
 
 
 def test_logging_configure_and_stdlib_fallback_redact_secrets(
@@ -57,25 +57,25 @@ def test_logging_configure_and_stdlib_fallback_redact_secrets(
     """Both loguru and stdlib logger adapter redact secrets before emitting logs."""
     # Loguru path via custom sink
     captured: list[str] = []
-    datavora_logging.configure_logging("INFO")
-    log = datavora_logging.get_logger("datavora.test_sec")
-    sink_id = datavora_logging._loguru_logger.add(
+    drishtiiq_logging.configure_logging("INFO")
+    log = drishtiiq_logging.get_logger("drishtiiq.test_sec")
+    sink_id = drishtiiq_logging._loguru_logger.add(
         lambda msg: captured.append(str(msg)), level="INFO"
     )
     try:
         log.info("Using token=top_secret_val and sk-abcd1234567890")
     finally:
-        datavora_logging._loguru_logger.remove(sink_id)
+        drishtiiq_logging._loguru_logger.remove(sink_id)
     assert captured
     assert "top_secret_val" not in captured[0]
     assert "sk-abcd1234567890" not in captured[0]
     assert "***REDACTED***" in captured[0]
 
     # Stdlib fallback path
-    monkeypatch.setattr(datavora_logging, "_loguru_logger", None)
-    datavora_logging.configure_logging("DEBUG")
+    monkeypatch.setattr(drishtiiq_logging, "_loguru_logger", None)
+    drishtiiq_logging.configure_logging("DEBUG")
     capsys.readouterr()
-    adapter = datavora_logging.get_logger("datavora.fallback").bind(module="datavora.bound")
+    adapter = drishtiiq_logging.get_logger("drishtiiq.fallback").bind(module="drishtiiq.bound")
     adapter.debug("dbg password=secret_pw")
     adapter.info("inf Bearer abcdef123456")
     adapter.warning("warn api_key=key_xyz")
@@ -88,7 +88,7 @@ def test_logging_configure_and_stdlib_fallback_redact_secrets(
     joined = capsys.readouterr().err
     for leaked in ("secret_pw", "abcdef123456", "key_xyz", "tok_999", "sk-xyz1234567890"):
         assert leaked not in joined
-    assert "[datavora.bound]" in joined
+    assert "[drishtiiq.bound]" in joined
     assert "***REDACTED***" in joined
 
 
@@ -389,8 +389,8 @@ def test_home_upload_database_form_and_table_switcher(
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.home_upload import render_home_page
 init_session_state()
 render_home_page()
         """,
@@ -445,8 +445,8 @@ def test_home_upload_visual_gallery_selection_and_autobuild(
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.home_upload import render_home_page
 init_session_state()
 render_home_page()
         """,

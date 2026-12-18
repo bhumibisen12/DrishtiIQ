@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.ai import (
+from drishtiiq.ai import (
     CopilotPlan,
     ExplainOp,
     MockLLM,
@@ -14,8 +14,8 @@ from datavora.ai import (
     parse_copilot_command_offline,
     plan_dashboard_edit,
 )
-from datavora.data import profile_dataframe
-from datavora.report import (
+from drishtiiq.data import profile_dataframe
+from drishtiiq.report import (
     DashboardSpec,
     FilterState,
     ReportPage,
@@ -338,8 +338,8 @@ def test_ui_copilot_docked_panel_chips_confirmation_and_undo() -> None:
 
     at = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
 
 init_session_state()
 render_dashboard_page()

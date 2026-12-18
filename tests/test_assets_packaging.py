@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from importlib import resources
 
-from datavora.ai.understanding import load_prompt_template
-from datavora.report.templates import DASHBOARD_TEMPLATES, get_dashboard_template
-from datavora.report.themes import DASHBOARD_THEMES, get_dashboard_theme
+from drishtiiq.ai.understanding import load_prompt_template
+from drishtiiq.report.templates import DASHBOARD_TEMPLATES, get_dashboard_template
+from drishtiiq.report.themes import DASHBOARD_THEMES, get_dashboard_theme
 
 
 def test_all_ai_prompts_load_via_package_resources() -> None:
-    """Every packaged `.md` prompt under `datavora.ai/prompts` loads cleanly."""
-    prompts_dir = resources.files("datavora.ai").joinpath("prompts")
+    """Every packaged `.md` prompt under `drishtiiq.ai/prompts` loads cleanly."""
+    prompts_dir = resources.files("drishtiiq.ai").joinpath("prompts")
     prompt_files = sorted(
         entry.name for entry in prompts_dir.iterdir() if entry.name.endswith(".md")
     )
@@ -22,8 +22,8 @@ def test_all_ai_prompts_load_via_package_resources() -> None:
 
 
 def test_all_report_themes_and_templates_load_via_package_resources() -> None:
-    """Every packaged theme and template JSON under `datavora.report/assets` loads cleanly."""
-    themes_dir = resources.files("datavora.report").joinpath("assets", "themes")
+    """Every packaged theme and template JSON under `drishtiiq.report/assets` loads cleanly."""
+    themes_dir = resources.files("drishtiiq.report").joinpath("assets", "themes")
     theme_files = [entry.name for entry in themes_dir.iterdir() if entry.name.endswith(".json")]
     assert len(theme_files) == 8
     assert len(DASHBOARD_THEMES) == 8
@@ -32,7 +32,7 @@ def test_all_report_themes_and_templates_load_via_package_resources() -> None:
         assert theme.theme_id == theme_id
         assert len(theme.color_palette) >= 8
 
-    templates_dir = resources.files("datavora.report").joinpath("assets", "templates")
+    templates_dir = resources.files("drishtiiq.report").joinpath("assets", "templates")
     template_files = [
         entry.name for entry in templates_dir.iterdir() if entry.name.endswith(".json")
     ]

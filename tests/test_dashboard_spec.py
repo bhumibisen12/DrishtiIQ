@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from datavora.report import (
+from drishtiiq.report import (
     MAX_DASHBOARD_HISTORY,
     DashboardHistory,
     DashboardPage,

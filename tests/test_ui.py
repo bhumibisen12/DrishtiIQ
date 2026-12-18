@@ -1,4 +1,4 @@
-"""End-to-end UI tests for Datavora's Streamlit multipage app in offline Demo Mode."""
+"""End-to-end UI tests for DrishtiIQ's Streamlit multipage app in offline Demo Mode."""
 
 from __future__ import annotations
 
@@ -7,18 +7,18 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.settings import get_settings
+from drishtiiq.settings import get_settings
 
 
 def _configure_temp_storage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Point all Datavora file/DB paths to `tmp_path` and clear cached Settings."""
-    monkeypatch.setenv("DATAVORA_RAW_DATA_DIR", str(tmp_path / "raw"))
-    monkeypatch.setenv("DATAVORA_CLEAN_DATA_DIR", str(tmp_path / "clean"))
-    monkeypatch.setenv("DATAVORA_ANALYTICS_DATA_DIR", str(tmp_path / "analytics"))
-    monkeypatch.setenv("DATAVORA_DASHBOARDS_DIR", str(tmp_path / "dashboards"))
-    monkeypatch.setenv("DATAVORA_DUCKDB_PATH", str(tmp_path / "datavora.duckdb"))
-    monkeypatch.setenv("DATAVORA_AUDIT_DB_PATH", str(tmp_path / "audit.db"))
-    monkeypatch.delenv("DATAVORA_LLM_API_KEY", raising=False)
+    """Point all DrishtiIQ file/DB paths to `tmp_path` and clear cached Settings."""
+    monkeypatch.setenv("DRISHTIIQ_RAW_DATA_DIR", str(tmp_path / "raw"))
+    monkeypatch.setenv("DRISHTIIQ_CLEAN_DATA_DIR", str(tmp_path / "clean"))
+    monkeypatch.setenv("DRISHTIIQ_ANALYTICS_DATA_DIR", str(tmp_path / "analytics"))
+    monkeypatch.setenv("DRISHTIIQ_DASHBOARDS_DIR", str(tmp_path / "dashboards"))
+    monkeypatch.setenv("DRISHTIIQ_DUCKDB_PATH", str(tmp_path / "drishtiiq.duckdb"))
+    monkeypatch.setenv("DRISHTIIQ_AUDIT_DB_PATH", str(tmp_path / "audit.db"))
+    monkeypatch.delenv("DRISHTIIQ_LLM_API_KEY", raising=False)
     get_settings.cache_clear()
 
 
@@ -28,7 +28,7 @@ def test_app_entrypoint_loads_home_and_demo_mode(
 ) -> None:
     """app.py launches cleanly in Demo Mode and loads the sample sales dataset."""
     _configure_temp_storage(monkeypatch, tmp_path)
-    app_path = Path("src/datavora/ui/app.py").resolve()
+    app_path = Path("src/drishtiiq/ui/app.py").resolve()
     at = AppTest.from_file(str(app_path), default_timeout=15)
     at.run()
 
@@ -54,8 +54,8 @@ def test_multipage_workflow_in_demo_mode(
     # 1. Home -> load sample demo
     at_home = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.home_upload import render_home_page
 init_session_state()
 render_home_page()
         """,
@@ -80,8 +80,8 @@ render_home_page()
     # 2. Understand -> analyze + save KPIs
     at_und = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.understand import render_understand_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.understand import render_understand_page
 init_session_state()
 render_understand_page()
         """,
@@ -99,8 +99,8 @@ render_understand_page()
     # 3. Clean Data -> propose & apply TransformPlan
     at_clean = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.clean_data import render_clean_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.clean_data import render_clean_page
 init_session_state()
 render_clean_page()
         """,
@@ -120,8 +120,8 @@ render_clean_page()
     # 4. Ask & Analyze -> chat query + Add to dashboard
     at_ask = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.ask_analyze import render_ask_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.ask_analyze import render_ask_page
 init_session_state()
 render_ask_page()
         """,
@@ -146,8 +146,8 @@ render_ask_page()
     # 5. Dashboard -> rendered strictly from DashboardSpec, Undo/Redo, Save/Load JSON
     at_dash = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,
@@ -218,8 +218,8 @@ render_dashboard_page()
     # 6. Export -> download buttons rendered cleanly
     at_exp = AppTest.from_string(
         """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.export_page import render_export_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.export_page import render_export_page
 init_session_state()
 render_export_page()
         """,

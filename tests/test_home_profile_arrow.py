@@ -9,8 +9,8 @@ import pyarrow as pa
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.data import profile_dataframe
-from datavora.ui.pages.home_upload import build_profile_display_dataframe
+from drishtiiq.data import profile_dataframe
+from drishtiiq.ui.pages.home_upload import build_profile_display_dataframe
 
 
 def test_mixed_type_profile_table_serializes_to_pyarrow_without_error() -> None:
@@ -51,8 +51,8 @@ def test_home_upload_profile_renders_without_arrow_warning(
     with caplog.at_level(logging.ERROR):
         at = AppTest.from_string(
             """
-from datavora.ui.state import init_session_state
-from datavora.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.home_upload import render_home_page
 init_session_state()
 render_home_page()
             """,

@@ -8,11 +8,11 @@ import duckdb
 import pandas as pd
 import pytest
 
-from datavora.data import IngestionError, TransformPlan, ingest_file, run_pipeline
-from datavora.export.powerbi import FolderPowerBIExporter
-from datavora.report import ReportSpec
-from datavora.settings import Settings
-from datavora.sql_engine import SQLEngine, SQLValidationError, validate_sql
+from drishtiiq.data import IngestionError, TransformPlan, ingest_file, run_pipeline
+from drishtiiq.export.powerbi import FolderPowerBIExporter
+from drishtiiq.report import ReportSpec
+from drishtiiq.settings import Settings
+from drishtiiq.sql_engine import SQLEngine, SQLValidationError, validate_sql
 
 
 def test_settings_hides_api_key_in_repr() -> None:
@@ -36,7 +36,7 @@ def test_path_traversal_identifiers_stay_confined_to_root(tmp_path: Path) -> Non
         transform_plan=TransformPlan(dataset_name="ds", steps=[]),
         clean_root=tmp_path / "clean",
         analytics_root=tmp_path / "analytics",
-        duckdb_path=tmp_path / "datavora.duckdb",
+        duckdb_path=tmp_path / "drishtiiq.duckdb",
     )
     assert etl_res.clean_parquet_path.is_relative_to((tmp_path / "clean").resolve())
     assert etl_res.analytics_parquet_path.is_relative_to((tmp_path / "analytics").resolve())

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from datavora.ai import (
+from drishtiiq.ai import (
     ColumnDescription,
     DatasetUnderstanding,
     KPIEdit,
@@ -16,7 +16,7 @@ from datavora.ai import (
     review_kpis,
     understand_dataset,
 )
-from datavora.data import profile_dataframe
+from drishtiiq.data import profile_dataframe
 
 
 def _sample_orders_df() -> pd.DataFrame:
@@ -36,7 +36,7 @@ def _sample_orders_df() -> pd.DataFrame:
 
 
 def test_prompt_templates_exist_as_markdown_files() -> None:
-    """Prompt templates are stored in `src/datavora/ai/prompts/*.md`."""
+    """Prompt templates are stored in `src/drishtiiq/ai/prompts/*.md`."""
     system_tpl = load_prompt_template("understanding_system.md")
     user_tpl = load_prompt_template("understanding_user.md")
     assert "ONLY plan and interpret" in system_tpl
