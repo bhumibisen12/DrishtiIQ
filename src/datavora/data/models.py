@@ -253,4 +253,3 @@ class ETLResult(BaseModel):
     transform_plan_path: Path
     transformation_log: list[TransformStepLog] = Field(default_factory=list)
     validation_passed: bool = True
-
