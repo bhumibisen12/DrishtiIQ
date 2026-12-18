@@ -24,11 +24,11 @@ env/
 htmlcov/
 
 # Data & exports
-data/
+/data/
 *.db
 *.duckdb
 *.parquet
-exports/
+/exports/
 
 # OS & IDE
 .DS_Store
