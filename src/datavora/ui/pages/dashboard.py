@@ -61,6 +61,7 @@ from datavora.ui.state import (
     undo_dashboard,
 )
 from datavora.utils.logging import get_logger
+from datavora.verification import VerificationResult, verify_chart_visual
 
 logger = get_logger(__name__)
 
@@ -732,6 +733,9 @@ def _render_visual_controls(
     """Render per-visual drill buttons and toolbar (type, data, SQL, PNG/CSV, resize, remove)."""
     show_data_set: set[str] = st.session_state.get("dashboard_show_data", set())
     show_sql_set: set[str] = st.session_state.get("dashboard_show_sql", set())
+    verifications: dict[str, tuple[str, VerificationResult]] = st.session_state.setdefault(
+        "dashboard_verifications", {}
+    )
     drill_levels: dict[str, int] = st.session_state.get("dashboard_drill_levels", {})
 
     # Drill-up / Drill-down buttons (Date grain or categorical drill_path)
@@ -906,15 +910,53 @@ def _render_visual_controls(
             key=f"dl_sdata_csv_{vis.visual_id}",
         )
 
-    if vis.visual_id in show_sql_set:
-        table_ref = analytics_table or "analytics_dataset"
-        sql_text = build_visual_sql(
-            effective_vis,
-            table_ref,
-            [str(c) for c in scoped_df.columns],
-            get_filter_state(),
-        )
-        st.code(sql_text, language="sql")
+    if (
+        vis.visual_id in show_data_set
+        or vis.visual_id in show_sql_set
+        or vis.visual_id in verifications
+    ):
+        with st.expander(
+            "Under the hood (SQL & Pandas Verification)",
+            expanded=vis.visual_id in show_sql_set or vis.visual_id in verifications,
+        ):
+            table_ref = analytics_table or "analytics_dataset"
+            current_state = get_filter_state()
+            sql_text = build_visual_sql(
+                effective_vis,
+                table_ref,
+                [str(c) for c in scoped_df.columns],
+                current_state,
+            )
+            st.code(sql_text, language="sql")
+
+            if st.button("✓ Verify vs Pandas", key=f"verify_{vis.visual_id}"):
+                base_source_df = get_working_dataframe()
+                verify_df = (
+                    base_source_df
+                    if isinstance(base_source_df, pd.DataFrame)
+                    and vis.query_id in {"main", "default"}
+                    else scoped_df
+                )
+                v_res = verify_chart_visual(
+                    effective_vis,
+                    verify_df,
+                    current_state,
+                    table_name=table_ref,
+                )
+                verifications[vis.visual_id] = (current_state.canonical_hash(), v_res)
+                st.session_state["dashboard_verifications"] = verifications
+                st.rerun()
+
+            cached_v = verifications.get(vis.visual_id)
+            if cached_v is not None and cached_v[0] == current_state.canonical_hash():
+                v_res = cached_v[1]
+                if v_res.matches:
+                    st.success(f"Verified against Pandas — {v_res.reason}")
+                else:
+                    st.error(f"Verification mismatch — {v_res.reason}")
+                if v_res.sql_used:
+                    st.caption("Verification SQL:")
+                    st.code(v_res.sql_used, language="sql")
 
 
 def render_dashboard_page() -> None:

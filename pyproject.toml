@@ -53,4 +53,7 @@ indent-style = "space"
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-ra -q"
+markers = [
+    "slow: marks longer-running benchmark tests (e.g. 200k-row verification)",
+]
 
