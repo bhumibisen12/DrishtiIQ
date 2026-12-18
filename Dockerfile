@@ -11,7 +11,7 @@ WORKDIR /app
 
 COPY requirements.txt pyproject.toml ./
 RUN pip install --upgrade pip \
-    && pip install -r requirements.txt reportlab
+    && pip install -r requirements.txt
 
 COPY src ./src
 COPY .streamlit ./.streamlit

@@ -42,18 +42,38 @@ flowchart TD
 
 ### Local Python (3.11+)
 
+Recommended clean virtual environment install:
+
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux:        source .venv/bin/activate
+cp .env.example .env
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+python -c "import datavora; print(datavora.__file__)"
+python -m streamlit run src/datavora/ui/app.py
+```
+
+For reproducible pinned builds, install from `requirements.lock`:
+
+```bash
+python -m pip install -r requirements.lock
+python -m pip install --no-deps -e .
+```
+
+To verify all third-party imports under `src/` match `pyproject.toml` and `requirements.txt`:
+
+```bash
+python scripts/check_deps.py
+```
+
+Or via `make`:
+
 ```bash
 cp .env.example .env
 make install
 make run
-```
-
-Or without `make`:
-
-```bash
-python -m pip install -r requirements.txt
-python -m pip install --no-deps -e .
-python -m streamlit run src/datavora/ui/app.py
 ```
 
 > **Demo Mode (No API Key Required):** If `DATAVORA_LLM_API_KEY` is unset (or toggled on in the sidebar), Datavora runs offline using `MockLLM` and a built-in sample sales dataset.
