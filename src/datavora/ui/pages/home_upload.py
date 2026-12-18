@@ -151,6 +151,29 @@ def render_home_page() -> None:
         st.info("Upload a file, connect a database, or click **Load Sample Sales Demo** to begin.")
         return
 
+    _render_home_summary(profile, raw_df)
+
+
+def build_profile_display_dataframe(profile: DatasetProfile) -> pd.DataFrame:
+    """Build an Arrow-safe profiling summary DataFrame with consistent scalar types."""
+    rows = [
+        {
+            "Column": str(c.name),
+            "Dtype": str(c.dtype),
+            "Semantic": str(c.semantic_type),
+            "Null %": float(c.null_pct),
+            "Unique": int(c.unique_count or 0),
+            "Min": "" if c.min_value is None else str(c.min_value),
+            "Max": "" if c.max_value is None else str(c.max_value),
+            "Mean": None if c.mean is None else float(c.mean),
+            "Outliers (IQR)": int(c.outlier_count),
+        }
+        for c in profile.columns
+    ]
+    return pd.DataFrame(rows)
+
+
+def _render_home_summary(profile: DatasetProfile, raw_df: pd.DataFrame) -> None:
     st.divider()
     quality_score = compute_data_quality_score(profile)
 
@@ -166,21 +189,7 @@ def render_home_page() -> None:
     st.dataframe(raw_df.head(50), use_container_width=True)
 
     st.subheader("Column Profiling Summary")
-    profile_rows = [
-        {
-            "Column": c.name,
-            "Dtype": c.dtype,
-            "Semantic": c.semantic_type,
-            "Null %": c.null_pct,
-            "Unique": c.unique_count,
-            "Min": c.min_value,
-            "Max": c.max_value,
-            "Mean": c.mean,
-            "Outliers (IQR)": c.outlier_count,
-        }
-        for c in profile.columns
-    ]
-    st.dataframe(pd.DataFrame(profile_rows), use_container_width=True)
+    st.dataframe(build_profile_display_dataframe(profile), use_container_width=True)
 
     _render_visual_gallery(profile, raw_df)
 
