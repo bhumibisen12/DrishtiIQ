@@ -4,16 +4,25 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
+from pydantic import BaseModel, ConfigDict, Field
 
 from drishtiiq.logging_setup import get_logger
-from drishtiiq.report.models import DashboardSpec, ReportValidationError, VisualSpec
+from drishtiiq.report.filter_engine import (
+    FilterChip,
+    FilterState,
+    apply_filter_state,
+    compute_kpi_period_delta,
+)
+from drishtiiq.report.models import DashboardSpec, ReportPage, ReportValidationError, VisualSpec
 from drishtiiq.report.themes import get_dashboard_theme
 from drishtiiq.report.validator import enforce_layout_order
+from drishtiiq.settings import get_settings
 
 logger = get_logger(__name__)
 
@@ -24,6 +33,183 @@ class RenderedVisual:
 
     spec: VisualSpec
     figure: go.Figure
+
+
+class SnapshotKPIValue(BaseModel):
+    """Formatted KPI card metric and period delta shared by dashboard and exports."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: float
+    previous_value: float | None = None
+    delta_pct: float | None = None
+    formatted_value: str
+    delta_display: str | None = None
+
+
+class ReportSnapshot(BaseModel):
+    """Single source of truth capturing dashboard spec, filters, drill state, and theme."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    spec: DashboardSpec
+    filter_state: FilterState = Field(default_factory=FilterState)
+    filter_chips: list[FilterChip] = Field(default_factory=list)
+    filter_summary: str = Field(default="No active filters (showing all rows)")
+    drill_levels: dict[str, int] = Field(default_factory=dict)
+    dataset_name: str = Field(default="dataset", min_length=1)
+    source_row_count: int = Field(default=0, ge=0)
+    filtered_row_count: int = Field(default=0, ge=0)
+    generated_at: str = Field(
+        default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+    )
+    page_ids: list[str] = Field(default_factory=list)
+    include_data_tables: bool = Field(default=True)
+    table_preview_limit: int = Field(default=100, ge=1)
+
+
+@dataclass(frozen=True)
+class RenderedSnapshotVisual:
+    """Rendered visual item inside a `RenderedSnapshotPage`."""
+
+    spec: VisualSpec
+    effective_spec: VisualSpec
+    page_id: str
+    figure: go.Figure | None = None
+    kpi_card: SnapshotKPIValue | None = None
+    table_df: pd.DataFrame | None = None
+    total_rows: int = 0
+    is_empty: bool = False
+
+
+@dataclass(frozen=True)
+class RenderedSnapshotPage:
+    """Ordered page containing rendered grid visuals for dashboard or export."""
+
+    page: ReportPage
+    visuals: list[RenderedSnapshotVisual]
+
+
+def format_kpi_value(value: float) -> str:
+    """Format a KPI numeric value consistently across UI cards, HTML, and PDF."""
+    return f"{value:,.2f}" if not float(value).is_integer() else f"{int(value):,}"
+
+
+def format_kpi_delta(delta_pct: float | None) -> str | None:
+    """Format a KPI period-over-period delta badge consistently across dashboard and exports."""
+    if delta_pct is None:
+        return None
+    return f"{delta_pct:+.1f}% vs prior"
+
+
+def format_filter_summary(filter_state: FilterState) -> str:
+    """Build a human-readable single-line summary of active slicers and cross-filters."""
+    chips = filter_state.to_active_chips()
+    if not chips:
+        return "No active filters (showing all rows)"
+    return " | ".join(chip.label for chip in chips)
+
+
+def apply_drill_to_visual(
+    visual: VisualSpec,
+    available_columns: Sequence[str] | set[str],
+    drill_levels: Mapping[str, int] | None = None,
+) -> VisualSpec:
+    """Apply active categorical `drill_path` level to `visual.x_column` deterministically."""
+    cols = set(available_columns)
+    valid_cat_drill = [c for c in visual.interactions.drill_path if c in cols]
+    if len(valid_cat_drill) >= 2 and visual.x_column:
+        raw_lvl = (drill_levels or {}).get(visual.visual_id, 0)
+        lvl = max(0, min(int(raw_lvl), len(valid_cat_drill) - 1))
+        return visual.model_copy(update={"x_column": valid_cat_drill[lvl]})
+    return visual
+
+
+def resolve_snapshot_pages(
+    spec: DashboardSpec,
+    page_ids: Sequence[str] | None = None,
+) -> list[ReportPage]:
+    """Resolve ordered `ReportPage` objects from `DashboardSpec`, optionally filtered."""
+    selected = {pid for pid in (page_ids or []) if pid}
+    if spec.pages:
+        pages: list[ReportPage] = []
+        for page in spec.pages:
+            if selected and page.page_id not in selected:
+                continue
+            if len(spec.pages) == 1 and not page.visual_ids:
+                pages.append(
+                    page.model_copy(update={"visual_ids": [v.visual_id for v in spec.visuals]})
+                )
+            else:
+                pages.append(page)
+        if pages:
+            return pages
+    return [
+        ReportPage(
+            page_id="page_1",
+            title=spec.title,
+            visual_ids=[v.visual_id for v in spec.visuals],
+        )
+    ]
+
+
+def resolve_page_visuals(spec: DashboardSpec, page: ReportPage) -> list[VisualSpec]:
+    """Return a page's `VisualSpec`s sorted by 12-column grid `(row, col)` order."""
+    by_id = {v.visual_id: v for v in spec.visuals}
+    if page.visual_ids:
+        page_visuals = [by_id[vid] for vid in page.visual_ids if vid in by_id]
+    else:
+        page_visuals = list(spec.visuals)
+    return sorted(page_visuals, key=lambda v: (v.position.row, v.position.col))
+
+
+def build_report_snapshot(
+    spec: DashboardSpec,
+    *,
+    filter_state: FilterState | None = None,
+    drill_levels: Mapping[str, int] | None = None,
+    dataset_name: str | None = None,
+    source_row_count: int | None = None,
+    filtered_row_count: int | None = None,
+    df: pd.DataFrame | None = None,
+    page_ids: Sequence[str] | None = None,
+    include_data_tables: bool = True,
+    table_preview_limit: int | None = None,
+    generated_at: str | None = None,
+) -> ReportSnapshot:
+    """Create a validated `ReportSnapshot` capturing live dashboard state for rendering/export."""
+    fs = filter_state.model_copy(deep=True) if filter_state is not None else FilterState()
+    chips = fs.to_active_chips()
+    src_count = (
+        source_row_count if source_row_count is not None else (len(df) if df is not None else 0)
+    )
+    if filtered_row_count is not None:
+        flt_count = filtered_row_count
+    elif df is not None:
+        flt_count = len(apply_filter_state(df, fs))
+    else:
+        flt_count = src_count
+
+    resolved_page_ids = (
+        list(page_ids) if page_ids else [p.page_id for p in resolve_snapshot_pages(spec)]
+    )
+    preview_cap = (
+        table_preview_limit if table_preview_limit is not None else get_settings().ui_preview_rows
+    )
+    return ReportSnapshot(
+        spec=spec.model_copy(deep=True),
+        filter_state=fs,
+        filter_chips=chips,
+        filter_summary=format_filter_summary(fs),
+        drill_levels=dict(drill_levels or {}),
+        dataset_name=dataset_name or spec.dataset_name or "dataset",
+        source_row_count=max(0, int(src_count)),
+        filtered_row_count=max(0, int(flt_count)),
+        generated_at=generated_at or datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        page_ids=resolved_page_ids,
+        include_data_tables=include_data_tables,
+        table_preview_limit=max(1, int(preview_cap)),
+    )
 
 
 def _resolve_agg_func(agg: str | None) -> str:
@@ -508,6 +694,42 @@ def prepare_visual_data(visual: VisualSpec, df: pd.DataFrame) -> pd.DataFrame:
     return df.head(visual.top_n) if visual.top_n else df
 
 
+def _render_empty_figure(
+    visual: VisualSpec,
+    *,
+    theme_id: str = "powerbi_classic",
+    font_family: str | None = None,
+    density: str = "comfortable",
+) -> go.Figure:
+    """Build a themed placeholder figure when active filters yield zero matching rows."""
+    theme = get_dashboard_theme(theme_id)
+    effective_font = font_family or theme.font_family
+    row_px = 72 if density == "compact" else 90
+    pixel_height = max(210, min(680, visual.position.height * row_px))
+    fig = go.Figure()
+    fig.add_annotation(
+        text="No data matches the active filters.",
+        xref="paper",
+        yref="paper",
+        x=0.5,
+        y=0.5,
+        showarrow=False,
+        font={"family": effective_font, "size": 14, "color": theme.text_color},
+    )
+    fig.update_layout(
+        title=visual.title,
+        height=pixel_height,
+        template=theme.plotly_template,
+        paper_bgcolor=theme.card_background,
+        plot_bgcolor=theme.card_background,
+        font={"family": effective_font, "color": theme.text_color},
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+        margin={"l": 24, "r": 24, "t": 48, "b": 24},
+    )
+    return fig
+
+
 def render_visual(
     visual: VisualSpec,
     df: pd.DataFrame,
@@ -519,6 +741,14 @@ def render_visual(
     highlight_values: Sequence[str] | None = None,
 ) -> go.Figure:
     """Convert a single validated `VisualSpec` and DataFrame into a themed Plotly `Figure`."""
+    if df.empty and visual.chart_type not in {"card", "kpi_card"}:
+        return _render_empty_figure(
+            visual,
+            theme_id=theme_id,
+            font_family=font_family,
+            density=density,
+        )
+
     theme = get_dashboard_theme(theme_id)
     effective_palette = list(custom_palette) if custom_palette else list(theme.color_palette)
     effective_font = font_family or theme.font_family
@@ -757,6 +987,137 @@ def render_visual(
             fig.update_yaxes(showgrid=show_g, gridcolor=g_col)
         _apply_cross_highlight(fig, highlight_values)
     return fig
+
+
+def render_snapshot(
+    snapshot: ReportSnapshot,
+    query_data: Mapping[str, pd.DataFrame],
+    *,
+    scoped_frames: Mapping[str, pd.DataFrame] | None = None,
+    primary_date_col: str | None = None,
+) -> list[RenderedSnapshotPage]:
+    """Render every selected page and grid visual of `ReportSnapshot` cleanly without Streamlit."""
+    spec = snapshot.spec
+    default_qid = next(iter(query_data.keys())) if len(query_data) == 1 else None
+    fallback_df = query_data.get("main")
+    if fallback_df is None and query_data:
+        fallback_df = next(iter(query_data.values()))
+
+    resolved_date_col = primary_date_col
+    if resolved_date_col is None and fallback_df is not None:
+        resolved_date_col = next(
+            (
+                str(c)
+                for c in fallback_df.columns
+                if pd.api.types.is_datetime64_any_dtype(fallback_df[c]) or "date" in str(c).lower()
+            ),
+            None,
+        )
+
+    rendered_pages: list[RenderedSnapshotPage] = []
+    for page in resolve_snapshot_pages(spec, snapshot.page_ids):
+        page_items: list[RenderedSnapshotVisual] = []
+        for vis in resolve_page_visuals(spec, page):
+            if not snapshot.include_data_tables and vis.chart_type in {"table", "matrix"}:
+                continue
+
+            if scoped_frames is not None and vis.visual_id in scoped_frames:
+                scoped_df = scoped_frames[vis.visual_id]
+            else:
+                base_df = query_data.get(vis.query_id)
+                if base_df is None and vis.query_id in {"default", "main"}:
+                    base_df = fallback_df
+                if base_df is None and default_qid is not None:
+                    base_df = query_data[default_qid]
+                if base_df is None:
+                    raise ReportValidationError(
+                        f"Cannot render visual '{vis.visual_id}': "
+                        f"missing query_id '{vis.query_id}'."
+                    )
+                scoped_df = apply_filter_state(
+                    base_df,
+                    snapshot.filter_state,
+                    exclude_source_visual_id=vis.visual_id,
+                )
+
+            effective_vis = apply_drill_to_visual(vis, scoped_df.columns, snapshot.drill_levels)
+            is_empty = scoped_df.empty
+
+            if vis.chart_type in {"card", "kpi_card"}:
+                val, prev_val, delta_pct = compute_kpi_period_delta(
+                    scoped_df,
+                    effective_vis,
+                    date_col=resolved_date_col,
+                )
+                kpi_val = SnapshotKPIValue(
+                    value=float(val),
+                    previous_value=prev_val,
+                    delta_pct=delta_pct,
+                    formatted_value=format_kpi_value(val),
+                    delta_display=format_kpi_delta(delta_pct),
+                )
+                fig = render_visual(
+                    effective_vis,
+                    scoped_df,
+                    theme_id=spec.theme_id,
+                    font_family=spec.font_family,
+                    custom_palette=spec.custom_palette,
+                    density=spec.density,
+                )
+                page_items.append(
+                    RenderedSnapshotVisual(
+                        spec=vis,
+                        effective_spec=effective_vis,
+                        page_id=page.page_id,
+                        figure=fig,
+                        kpi_card=kpi_val,
+                        is_empty=is_empty,
+                    )
+                )
+                continue
+
+            active_highlight = (
+                snapshot.filter_state.cross_filters[vis.visual_id][1]
+                if vis.visual_id in snapshot.filter_state.cross_filters
+                else None
+            )
+            fig = render_visual(
+                effective_vis,
+                scoped_df,
+                theme_id=spec.theme_id,
+                font_family=spec.font_family,
+                custom_palette=spec.custom_palette,
+                density=spec.density,
+                highlight_values=active_highlight,
+            )
+
+            full_vis_df = (
+                prepare_visual_data(effective_vis, scoped_df) if not is_empty else scoped_df.head(0)
+            )
+            total_rows = len(full_vis_df)
+            preview_df = (
+                full_vis_df.head(snapshot.table_preview_limit)
+                if vis.chart_type in {"table", "matrix", "multi_row_card"}
+                else None
+            )
+            page_items.append(
+                RenderedSnapshotVisual(
+                    spec=vis,
+                    effective_spec=effective_vis,
+                    page_id=page.page_id,
+                    figure=fig,
+                    table_df=preview_df,
+                    total_rows=total_rows,
+                    is_empty=is_empty,
+                )
+            )
+        rendered_pages.append(RenderedSnapshotPage(page=page, visuals=page_items))
+
+    logger.debug(
+        f"Rendered snapshot '{spec.title}' across {len(rendered_pages)} page(s) "
+        f"(theme={spec.theme_id})"
+    )
+    return rendered_pages
 
 
 def render_dashboard(

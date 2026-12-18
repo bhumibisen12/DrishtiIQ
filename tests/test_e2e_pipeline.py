@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from drishtiiq.ai import (
     KPIEdit,
@@ -130,9 +131,8 @@ def test_end_to_end_csv_to_report_and_exports(tmp_path: Path) -> None:
     rendered = render_report(report_spec, {"main": analytics_df})
     assert len(rendered) >= 2
 
-    # 7. Export HTML, PDF, and Power BI package folder
+    # 7. Export HTML and Power BI package folder (PDF tested under `@pytest.mark.pdf_browser`)
     html_bytes = export_html_report(report_spec, rendered)
-    pdf_bytes = export_pdf_report(report_spec, analytics_df, kpis=approved_kpis)
     pbi_res = export_powerbi_package_dir(
         tmp_path / "exports",
         tables={ingestion.dataset_id: analytics_df},
@@ -142,6 +142,24 @@ def test_end_to_end_csv_to_report_and_exports(tmp_path: Path) -> None:
         understanding=reviewed,
     )
     assert b"<!DOCTYPE html>" in html_bytes
-    assert pdf_bytes.startswith(b"%PDF")
     assert pbi_res.measures_path.is_file()
     assert pbi_res.report_spec_path.is_file()
+
+
+@pytest.mark.pdf_browser
+def test_end_to_end_pdf_export_browser(tmp_path: Path) -> None:
+    """Verify full E2E pipeline outputs open cleanly when headless browser PDF is run."""
+    ingestion = ingest_file(
+        FIXTURES_DIR / "messy_sales.csv",
+        dataset_id="messy_sales_pdf_e2e",
+    )
+    analytics_df = pd.read_parquet(ingestion.tables["data"])
+    report_spec = design_report(
+        kpis=[],
+        query_results={"main": analytics_df},
+        user_goal="Executive sales PDF overview",
+        dataset_name=ingestion.dataset_id,
+        llm_client=MockLLM(),
+    )[0]
+    pdf_bytes = export_pdf_report(report_spec, analytics_df)
+    assert pdf_bytes.startswith(b"%PDF")

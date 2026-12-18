@@ -7,9 +7,11 @@ import json
 import zipfile
 
 import pandas as pd
+import pytest
 
 from drishtiiq.ai.models import SuggestedKPI
 from drishtiiq.export import (
+    PDFRendererError,
     export_csv,
     export_html_report,
     export_parquet,
@@ -55,9 +57,8 @@ def test_all_export_formats_produce_valid_artifacts() -> None:
     assert "<!DOCTYPE html>" in html_text
     assert spec.title in html_text
     assert "plotly" in html_text.lower()
-
-    pdf_bytes = export_pdf_report(spec, df, kpis=kpis)
-    assert pdf_bytes.startswith(b"%PDF")
+    assert '<script src="https://cdn.plot.ly' not in html_text.lower()
+    assert len(html_text) > 500_000  # bundled offline plotly.js included once
 
     zip_bytes = export_powerbi_package(spec, df, kpis=kpis)
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
@@ -70,3 +71,41 @@ def test_all_export_formats_produce_valid_artifacts() -> None:
         assert "powerbi_package/measures.md" in names
         assert "powerbi_package/README.md" in names
         assert not any(n.endswith(".pbix") for n in names)
+
+
+@pytest.mark.pdf_browser
+def test_export_pdf_report_renders_valid_pdf_via_browser() -> None:
+    """`export_pdf_report` generates a valid PDF when headless Chromium/Edge is available."""
+    df = pd.DataFrame(
+        {
+            "order_date": pd.to_datetime(["2026-01-01", "2026-02-01"]),
+            "region": ["North", "South"],
+            "revenue": [1200.0, 1850.5],
+        }
+    )
+    kpis = [
+        SuggestedKPI(
+            name="total_revenue",
+            formula="Sum of revenue",
+            required_columns=["revenue"],
+            grain="overall",
+        )
+    ]
+    spec = build_fallback_report_spec(kpis, {"main": df}, "Sales summary", dataset_name="sales")
+    pdf_bytes = export_pdf_report(spec, df, kpis=kpis)
+    assert pdf_bytes.startswith(b"%PDF")
+
+
+def test_export_pdf_raises_clear_error_when_browser_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing headless browser raises a descriptive `PDFRendererError`."""
+    df = pd.DataFrame({"region": ["North"], "revenue": [100.0]})
+    spec = build_fallback_report_spec([], {"main": df}, "Empty browser test", dataset_name="sales")
+
+    def _raise_missing(*_args: object, **_kwargs: object) -> bytes:
+        raise PDFRendererError("No headless Chromium/Chrome/Edge found.")
+
+    monkeypatch.setattr("drishtiiq.export.exporter.render_html_to_pdf_bytes", _raise_missing)
+    with pytest.raises(PDFRendererError, match="Chromium"):
+        export_pdf_report(spec, df)

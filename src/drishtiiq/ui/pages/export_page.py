@@ -1,10 +1,11 @@
-"""Page 6: Export — HTML, PDF, Parquet/CSV, dashboard/report_spec.json, and Power BI."""
+"""Page 6: Export — faithful HTML, PDF, Parquet/CSV, report_spec.json, and Power BI."""
 
 from __future__ import annotations
 
 import streamlit as st
 
 from drishtiiq.export import (
+    PDFRendererError,
     export_csv,
     export_html_report,
     export_parquet,
@@ -13,14 +14,26 @@ from drishtiiq.export import (
     export_report_spec_json,
 )
 from drishtiiq.logging_setup import get_logger
-from drishtiiq.report import build_fallback_dashboard_spec, render_dashboard
-from drishtiiq.ui.state import get_dashboard_spec, get_working_dataframe, set_dashboard_spec
+from drishtiiq.report import (
+    apply_filter_state,
+    build_fallback_dashboard_spec,
+    build_report_snapshot,
+    get_dashboard_theme,
+    render_snapshot,
+    resolve_snapshot_pages,
+)
+from drishtiiq.ui.state import (
+    get_dashboard_spec,
+    get_filter_state,
+    get_working_dataframe,
+    set_dashboard_spec,
+)
 
 logger = get_logger(__name__)
 
 
 def render_export_page() -> None:
-    """Render the Export Streamlit page driven by `DashboardSpec`."""
+    """Render the Export Streamlit page driven by the shared `ReportSnapshot`."""
     st.title("Export Reports & Data Packages")
     df = get_working_dataframe()
     profile = st.session_state.get("profile")
@@ -40,14 +53,71 @@ def render_export_page() -> None:
         )
         set_dashboard_spec(spec, record_history=False)
 
+    filter_state = get_filter_state()
+    drill_levels = st.session_state.get("dashboard_drill_levels", {})
+    all_pages = resolve_snapshot_pages(spec)
+    theme = get_dashboard_theme(spec.theme_id)
+
+    st.subheader("Export Scope & Options")
+    opt_c1, opt_c2, opt_c3 = st.columns(3)
+    with opt_c1:
+        page_scope = st.radio(
+            "Pages to export",
+            options=["All pages", "Current page"],
+            horizontal=True,
+            key="exp_page_scope",
+        )
+        selected_page_ids: list[str] | None = None
+        if page_scope == "Current page" and all_pages:
+            active_title = st.session_state.get("dash_active_page") or all_pages[0].title
+            active_page = next((p for p in all_pages if p.title == active_title), all_pages[0])
+            selected_page_ids = [active_page.page_id]
+            st.caption(f"Selected page: **{active_page.title}**")
+    with opt_c2:
+        include_tables = st.checkbox(
+            "Include data tables",
+            value=True,
+            key="exp_include_tables",
+        )
+    with opt_c3:
+        data_scope = st.radio(
+            "CSV / Parquet / Power BI data",
+            options=["Filtered data", "All data"],
+            horizontal=True,
+            key="exp_data_scope",
+        )
+
+    filtered_df = apply_filter_state(df, filter_state)
+    export_df = filtered_df if data_scope == "Filtered data" else df
+
+    snapshot = build_report_snapshot(
+        spec,
+        filter_state=filter_state,
+        drill_levels=drill_levels,
+        dataset_name=profile.dataset_name,
+        source_row_count=len(df),
+        filtered_row_count=len(filtered_df),
+        page_ids=selected_page_ids,
+        include_data_tables=include_tables,
+    )
+
+    st.info(
+        f"**Theme:** {theme.name} | **Font:** {spec.font_family or theme.font_family} | "
+        f"**Active Filters:** {snapshot.filter_summary} | "
+        f"**Filtered Rows:** {snapshot.filtered_row_count:,} / {snapshot.source_row_count:,}"
+    )
+
     query_data = {"main": df, **st.session_state.get("dashboard_query_data", {})}
-    rendered = render_dashboard(spec, query_data)
+    with st.spinner("Building faithful report snapshot..."):
+        rendered_pages = render_snapshot(snapshot, query_data)
+
     slug = profile.dataset_name
 
     st.subheader("Report Deliverables")
     c1, c2, c3 = st.columns(3)
     with c1:
-        html_bytes = export_html_report(spec, rendered)
+        with st.spinner("Rendering offline HTML report..."):
+            html_bytes = export_html_report(snapshot, rendered_pages)
         st.download_button(
             "Download HTML Report",
             data=html_bytes,
@@ -56,14 +126,36 @@ def render_export_page() -> None:
             width="stretch",
         )
     with c2:
-        pdf_bytes = export_pdf_report(spec, df, kpis=approved_kpis)
-        st.download_button(
-            "Download PDF Report",
-            data=pdf_bytes,
-            file_name=f"{slug}_report.pdf",
-            mime="application/pdf",
-            width="stretch",
+        pdf_cache_key = (
+            f"{snapshot.spec.model_dump_json()}|{snapshot.filter_state.canonical_hash()}|"
+            f"{snapshot.page_ids}|{snapshot.include_data_tables}|{snapshot.drill_levels}"
         )
+        cached_pdf = st.session_state.get("export_pdf_cache")
+        pdf_ready = (
+            isinstance(cached_pdf, tuple)
+            and len(cached_pdf) == 2
+            and cached_pdf[0] == pdf_cache_key
+        )
+        if st.button("Prepare PDF Report", key="btn_prepare_pdf", width="stretch"):
+            progress = st.progress(10, text="Preparing HTML layout for PDF rendering...")
+            try:
+                progress.progress(50, text="Rendering pixel-faithful PDF via headless Chromium...")
+                pdf_bytes = export_pdf_report(snapshot, rendered_pages)
+                progress.progress(100, text="PDF ready.")
+                st.session_state["export_pdf_cache"] = (pdf_cache_key, pdf_bytes)
+                pdf_ready = True
+            except PDFRendererError as exc:
+                progress.empty()
+                st.session_state.pop("export_pdf_cache", None)
+                st.error(f"PDF renderer unavailable: {exc}")
+        if pdf_ready:
+            st.download_button(
+                "Download PDF Report",
+                data=st.session_state["export_pdf_cache"][1],
+                file_name=f"{slug}_report.pdf",
+                mime="application/pdf",
+                width="stretch",
+            )
     with c3:
         spec_bytes = export_report_spec_json(spec)
         st.download_button(
@@ -77,7 +169,7 @@ def render_export_page() -> None:
     st.subheader("Dataset & BI Packages")
     d1, d2, d3 = st.columns(3)
     with d1:
-        parquet_bytes = export_parquet(df)
+        parquet_bytes = export_parquet(export_df)
         st.download_button(
             "Download Parquet",
             data=parquet_bytes,
@@ -86,7 +178,7 @@ def render_export_page() -> None:
             width="stretch",
         )
     with d2:
-        csv_bytes = export_csv(df)
+        csv_bytes = export_csv(export_df)
         st.download_button(
             "Download CSV",
             data=csv_bytes,
@@ -97,7 +189,7 @@ def render_export_page() -> None:
     with d3:
         pbi_bytes = export_powerbi_package(
             spec,
-            df,
+            export_df,
             kpis=approved_kpis,
             profile=profile,
             understanding=st.session_state.get("understanding"),

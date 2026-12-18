@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from drishtiiq.export.exporter import (
+    PDFRendererError,
     export_csv,
     export_html_report,
     export_parquet,
     export_pdf_report,
     export_powerbi_package,
     export_report_spec_json,
+    render_html_to_pdf_bytes,
 )
 from drishtiiq.export.powerbi import (
     FolderPowerBIExporter,
@@ -23,6 +25,7 @@ from drishtiiq.export.powerbi import (
 
 __all__ = [
     "FolderPowerBIExporter",
+    "PDFRendererError",
     "PowerBIExporterProtocol",
     "PowerBIPackageResult",
     "build_data_dictionary",
@@ -36,4 +39,5 @@ __all__ = [
     "export_powerbi_package_dir",
     "export_powerbi_package_zip",
     "export_report_spec_json",
+    "render_html_to_pdf_bytes",
 ]

@@ -22,14 +22,18 @@ from drishtiiq.report import (
     GlobalFilterSpec,
     VisualPosition,
     VisualSpec,
+    apply_drill_to_visual,
     apply_filter_state,
     apply_template,
     build_filtered_duckdb_sql,
+    build_report_snapshot,
     build_visual_sql,
     compatible_chart_types,
     compute_kpi_period_delta,
     design_dashboard,
     extract_selection_values,
+    format_kpi_delta,
+    format_kpi_value,
     get_dashboard_template,
     get_dashboard_theme,
     list_saved_dashboards,
@@ -1088,6 +1092,15 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
         rows_map[vis.position.row].append(vis)
 
     drill_levels: dict[str, int] = st.session_state.get("dashboard_drill_levels", {})
+    profile_obj = st.session_state.get("profile")
+    st.session_state["latest_report_snapshot"] = build_report_snapshot(
+        spec,
+        filter_state=current_filter_state,
+        drill_levels=drill_levels,
+        dataset_name=profile_obj.dataset_name if profile_obj is not None else spec.dataset_name,
+        source_row_count=len(df),
+        filtered_row_count=len(filtered_main_df),
+    )
 
     for row_idx in sorted(rows_map.keys()):
         row_visuals = sorted(rows_map[row_idx], key=lambda v: v.position.col)
@@ -1120,16 +1133,12 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
                     val, _, delta_pct = compute_kpi_period_delta(
                         scoped_df, vis, date_col=primary_date_col
                     )
-                    formatted = f"{val:,.2f}" if not val.is_integer() else f"{int(val):,}"
-                    delta_str = f"{delta_pct:+.1f}% vs prior" if delta_pct is not None else None
+                    formatted = format_kpi_value(val)
+                    delta_str = format_kpi_delta(delta_pct)
                     st.metric(vis.title, formatted, delta=delta_str)
                     continue
 
-                effective_vis = vis
-                valid_cat_drill = [c for c in vis.interactions.drill_path if c in scoped_df.columns]
-                if len(valid_cat_drill) >= 2 and vis.x_column:
-                    lvl = min(drill_levels.get(vis.visual_id, 0), len(valid_cat_drill) - 1)
-                    effective_vis = vis.model_copy(update={"x_column": valid_cat_drill[lvl]})
+                effective_vis = apply_drill_to_visual(vis, scoped_df.columns, drill_levels)
 
                 active_highlight = (
                     current_filter_state.cross_filters[vis.visual_id][1]

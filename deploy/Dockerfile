@@ -19,6 +19,7 @@ COPY docs ./docs
 COPY README.md ./
 
 RUN pip install --no-deps . \
+    && python -m playwright install chromium --with-deps \
     && mkdir -p /app/data /app/exports
 
 EXPOSE 8501

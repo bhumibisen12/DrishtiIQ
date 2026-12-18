@@ -16,6 +16,7 @@ dependencies = [
     "openpyxl>=3.1.0",
     "pandas>=2.2.0",
     "pandera>=0.20.0",
+    "playwright>=1.49.0",
     "plotly>=5.22.0",
     "polars>=1.0.0",
     "pyarrow>=17.0.0",
@@ -29,6 +30,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "pypdf>=5.0.0",
     "pytest>=8.0.0",
     "pytest-cov>=6.0.0",
     "ruff>=0.6.0",
@@ -59,5 +61,6 @@ pythonpath = ["src"]
 addopts = "-ra -q"
 markers = [
     "slow: marks longer-running benchmark tests (e.g. 200k-row verification)",
+    "pdf_browser: marks tests requiring a live Chromium/Edge/Chrome browser for PDF export",
 ]
 

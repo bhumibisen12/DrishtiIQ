@@ -25,6 +25,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.lock
           python -m pip install --no-deps -e .
+          python -m playwright install chromium --with-deps
 
       - name: Verify declared imports
         run: python scripts/check_deps.py
