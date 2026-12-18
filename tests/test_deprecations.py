@@ -54,4 +54,3 @@ render_dashboard_page()
 
     assert not at.exception
     assert "use_container_width" not in caplog.text
-

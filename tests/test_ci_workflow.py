@@ -25,4 +25,3 @@ def test_readme_includes_ci_badge() -> None:
     """Ensure README.md includes the GitHub Actions CI status badge."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "actions/workflows/ci.yml/badge.svg" in readme
-

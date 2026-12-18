@@ -46,4 +46,3 @@ def test_check_deps_flags_undeclared_import(tmp_path: Path) -> None:
     assert "some-undeclared-pkg" in missing[str(pyproject)]
     assert str(reqs) in missing
     assert "some-undeclared-pkg" in missing[str(reqs)]
-

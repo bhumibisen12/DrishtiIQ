@@ -64,4 +64,3 @@ render_home_page()
 
     assert not at.exception
     assert "ArrowTypeError" not in caplog.text
-
