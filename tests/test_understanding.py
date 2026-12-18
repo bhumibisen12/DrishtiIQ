@@ -16,7 +16,7 @@ from datavora.ai import (
     review_kpis,
     understand_dataset,
 )
-from datavora.profiling import profile_dataframe
+from datavora.data import profile_dataframe
 
 
 def _sample_orders_df() -> pd.DataFrame:

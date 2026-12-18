@@ -14,10 +14,9 @@ from datavora.ai.models import (
     KPIEdit,
     SuggestedKPI,
 )
-from datavora.etl.models import TransformPlan
+from datavora.data.models import DatasetProfile, TransformPlan
+from datavora.data.profiler import build_llm_summary
 from datavora.logging_setup import get_logger
-from datavora.profiling.models import DatasetProfile
-from datavora.profiling.profiler import build_llm_summary
 
 logger = get_logger(__name__)
 

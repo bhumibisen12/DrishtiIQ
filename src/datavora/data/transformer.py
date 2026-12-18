@@ -8,7 +8,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from datavora.etl.models import (
+from datavora.data.models import (
     ALLOWED_TRANSFORM_OPERATIONS,
     ETLError,
     TransformPlan,

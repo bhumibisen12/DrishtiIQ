@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from datavora.ai import MockLLM, plan_transforms
-from datavora.etl import (
+from datavora.data import (
     ETLError,
     ETLValidationError,
     TransformPlan,
@@ -18,10 +18,10 @@ from datavora.etl import (
     ValidationRuleConfig,
     apply_step,
     apply_transform_plan,
+    profile_dataframe,
     reproduce_from_plan_json,
     run_pipeline,
 )
-from datavora.profiling import profile_dataframe
 
 
 def _messy_etl_df() -> pd.DataFrame:

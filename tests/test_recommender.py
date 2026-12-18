@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.profiling import profile_dataframe
+from datavora.data import profile_dataframe
 from datavora.report import (
     DashboardSpec,
     build_dashboard_from_recommendations,

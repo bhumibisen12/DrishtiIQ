@@ -6,8 +6,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.etl import ETLResult, TransformPlan
-from datavora.profiling import profile_dataframe
+from datavora.data import ETLResult, TransformPlan, profile_dataframe
 from datavora.report import DashboardSpec, ReportPage, VisualPosition, VisualSpec
 from datavora.settings import get_settings
 

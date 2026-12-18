@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from sqlalchemy import create_engine
 
-from datavora.ingestion import IngestionError, ingest_database, ingest_file
+from datavora.data import IngestionError, ingest_database, ingest_file
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 

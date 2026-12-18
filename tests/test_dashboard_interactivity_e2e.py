@@ -8,7 +8,7 @@ import duckdb
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from datavora.profiling import profile_dataframe
+from datavora.data import profile_dataframe
 from datavora.report import (
     DashboardSpec,
     FilterChip,

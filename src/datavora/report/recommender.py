@@ -8,8 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from datavora.data.models import ColumnProfile, DatasetProfile
 from datavora.logging_setup import get_logger
-from datavora.profiling.models import ColumnProfile, DatasetProfile
 from datavora.report.models import (
     DashboardSpec,
     GlobalFilterSpec,

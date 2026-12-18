@@ -14,7 +14,7 @@ from datavora.ai import (
     parse_copilot_command_offline,
     plan_dashboard_edit,
 )
-from datavora.profiling import profile_dataframe
+from datavora.data import profile_dataframe
 from datavora.report import (
     DashboardSpec,
     FilterState,

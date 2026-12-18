@@ -9,7 +9,7 @@ import pyarrow as pa
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.profiling import profile_dataframe
+from datavora.data import profile_dataframe
 from datavora.ui.pages.home_upload import build_profile_display_dataframe
 
 

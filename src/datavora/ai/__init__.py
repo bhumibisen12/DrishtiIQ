@@ -54,15 +54,16 @@ from datavora.ai.understanding import (
 )
 
 __all__ = [
+    "KPI",
+    "AddFilterOp",
     "AddFilterOp",
     "AddPageOp",
+    "AddPageOp",
     "AddVisualOp",
+    "AddVisualOp",
+    "ChangeChartTypeOp",
     "ChangeChartTypeOp",
     "ClearFiltersOp",
-    "AddFilterOp",
-    "AddPageOp",
-    "AddVisualOp",
-    "ChangeChartTypeOp",
     "ClearFiltersOp",
     "ColumnDescription",
     "CopilotChatTurn",
@@ -72,7 +73,6 @@ __all__ = [
     "DatasetUnderstanding",
     "ExplainOp",
     "ExplainOp",
-    "KPI",
     "KPIEdit",
     "LLMClient",
     "LLMError",

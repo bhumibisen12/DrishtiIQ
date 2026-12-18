@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from datavora.profiling import profile_dataframe
+from datavora.data import profile_dataframe
 
 ROOT = Path(__file__).resolve().parents[1]
 

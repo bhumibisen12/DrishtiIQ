@@ -7,7 +7,7 @@ import streamlit as st
 from pydantic import ValidationError
 
 from datavora.ai import LLMError, plan_transforms
-from datavora.etl import ETLError, TransformPlan, run_pipeline
+from datavora.data import ETLError, TransformPlan, run_pipeline
 from datavora.logging_setup import get_logger
 from datavora.ui.state import get_active_llm_client
 

@@ -12,8 +12,8 @@ from datavora.ai import (
     apply_copilot_plan,
     plan_dashboard_edit,
 )
+from datavora.data import DatasetProfile
 from datavora.logging_setup import get_logger
-from datavora.profiling import DatasetProfile
 from datavora.report import DashboardSpec
 from datavora.ui.state import (
     can_undo_dashboard,

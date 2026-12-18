@@ -11,8 +11,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from datavora import logging_setup as datavora_logging
-from datavora.etl import ETLError, TransformStep, apply_step
-from datavora.profiling import profile_dataframe
+from datavora.data import ETLError, TransformStep, apply_step, profile_dataframe
 from datavora.settings import get_settings
 
 

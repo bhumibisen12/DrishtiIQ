@@ -14,14 +14,12 @@ from datavora.ai import (
     review_kpis,
     understand_dataset,
 )
-from datavora.etl import ValidationRuleConfig, run_pipeline
+from datavora.data import ValidationRuleConfig, ingest_file, profile_parquet, run_pipeline
 from datavora.export import (
     export_html_report,
     export_pdf_report,
     export_powerbi_package_dir,
 )
-from datavora.ingestion import ingest_file
-from datavora.profiling import profile_parquet
 from datavora.report import design_report, render_report
 from datavora.sql_engine import SQLEngine, sum_kpi_sql
 

@@ -9,12 +9,12 @@ import pandas as pd
 import pytest
 
 from datavora.ai.models import ColumnDescription, DatasetUnderstanding, SuggestedKPI
+from datavora.data import profile_dataframe
 from datavora.export.powerbi import (
     FolderPowerBIExporter,
     PowerBIPackageResult,
     export_powerbi_package_dir,
 )
-from datavora.profiling import profile_dataframe
 from datavora.report import ReportSpec, build_fallback_report_spec
 
 

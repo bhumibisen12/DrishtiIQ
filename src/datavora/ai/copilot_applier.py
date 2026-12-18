@@ -35,8 +35,8 @@ from datavora.ai.copilot_models import (
     UndoOp,
     UpdateVisualOp,
 )
+from datavora.data import DatasetProfile, profile_dataframe
 from datavora.logging_setup import get_logger
-from datavora.profiling import DatasetProfile, profile_dataframe
 from datavora.report.filter_engine import FilterState, apply_filter_state, compatible_chart_types
 from datavora.report.models import (
     DashboardSpec,

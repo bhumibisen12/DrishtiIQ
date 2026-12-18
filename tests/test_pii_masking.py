@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from datavora.ai import DatasetUnderstanding, MockLLM, plan_transforms, understand_dataset
-from datavora.profiling import (
+from datavora.data import (
     build_llm_summary,
     is_valid_aadhaar,
     is_valid_card_number,

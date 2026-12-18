@@ -12,10 +12,9 @@ import streamlit as st
 
 from datavora.ai import LLMClient, MockLLM, create_llm_client
 from datavora.ai.models import DatasetUnderstanding, SuggestedKPI
-from datavora.etl.models import ETLResult, TransformPlan
-from datavora.ingestion import IngestionResult, ingest_file
+from datavora.data import DatasetProfile, IngestionResult, ingest_file, profile_parquet
+from datavora.data.models import ETLResult, TransformPlan
 from datavora.logging_setup import get_logger
-from datavora.profiling import DatasetProfile, profile_parquet
 from datavora.report import (
     MAX_DASHBOARD_HISTORY,
     DashboardHistory,

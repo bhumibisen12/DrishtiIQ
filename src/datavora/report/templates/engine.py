@@ -7,8 +7,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from datavora.data.models import DatasetProfile
 from datavora.logging_setup import get_logger
-from datavora.profiling.models import DatasetProfile
 from datavora.report.models import (
     DashboardSpec,
     GlobalFilterSpec,

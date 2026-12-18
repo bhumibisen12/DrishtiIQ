@@ -9,9 +9,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from datavora.ingestion import IngestionError, ingest_database, ingest_file
+from datavora.data import DatasetProfile, IngestionError, ingest_database, ingest_file
 from datavora.logging_setup import get_logger
-from datavora.profiling import DatasetProfile
 from datavora.report import (
     DashboardSpec,
     DashboardValidationError,

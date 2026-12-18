@@ -12,7 +12,7 @@ from typing import Any, Literal
 import pandas as pd
 
 from datavora.logging_setup import get_logger
-from datavora.profiling.models import ColumnProfile, DatasetProfile
+from datavora.data.models import ColumnProfile, DatasetProfile
 from datavora.settings import get_settings
 
 logger = get_logger(__name__)

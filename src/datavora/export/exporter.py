@@ -14,9 +14,9 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from datavora.ai.models import KPI, DatasetUnderstanding, SuggestedKPI
+from datavora.data.models import DatasetProfile
 from datavora.export.powerbi import export_powerbi_package_zip
 from datavora.logging_setup import get_logger
-from datavora.profiling.models import DatasetProfile
 from datavora.report.models import ReportSpec
 from datavora.report.renderer import RenderedVisual
 

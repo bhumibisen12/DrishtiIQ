@@ -42,7 +42,7 @@ from datavora.report import (
 from datavora.settings import get_settings
 
 if TYPE_CHECKING:
-    from datavora.profiling.models import DatasetProfile
+    from datavora.data.models import DatasetProfile
 from datavora.logging_setup import get_logger
 from datavora.sql_engine import SQLExecutionError, SQLValidationError
 from datavora.ui.components import render_copilot_panel

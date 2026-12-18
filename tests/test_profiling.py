@@ -7,8 +7,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from datavora.ingestion import ingest_file
-from datavora.profiling import DatasetProfile, build_llm_summary, profile_dataframe, profile_parquet
+from datavora.data import (
+    DatasetProfile,
+    build_llm_summary,
+    ingest_file,
+    profile_dataframe,
+    profile_parquet,
+)
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 

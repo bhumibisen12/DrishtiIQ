@@ -8,14 +8,14 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from datavora.etl.models import (
+from datavora.data.models import (
     ETLError,
     ETLResult,
     TransformPlan,
     ValidationRuleConfig,
 )
-from datavora.etl.transformer import apply_transform_plan
-from datavora.etl.validator import validate_dataframe
+from datavora.data.transformer import apply_transform_plan
+from datavora.data.validator import validate_dataframe
 from datavora.logging_setup import get_logger
 from datavora.settings import get_settings
 
