@@ -1,8 +1,9 @@
-"""Structured logging configuration using loguru."""
+"""Structured logging configuration with automatic secret redaction."""
 
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from typing import Any
 
@@ -10,6 +11,36 @@ try:
     from loguru import logger as _loguru_logger
 except ImportError:  # pragma: no cover - fallback when loguru is not yet installed
     _loguru_logger = None  # type: ignore[assignment]
+
+_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-+/=]+", re.IGNORECASE), r"\1***REDACTED***"),
+    (re.compile(r"\b(sk-[A-Za-z0-9_\-]{10,})\b"), "***REDACTED***"),
+    (
+        re.compile(
+            r"((?:api[_-]?key|secret|token|password|passwd|pwd|authorization)\s*[=:]\s*)"
+            r"(['\"]?)([^\s,'\";]+)\2",
+            re.IGNORECASE,
+        ),
+        r"\1\2***REDACTED***\2",
+    ),
+    (
+        re.compile(r"([a-zA-Z][a-zA-Z0-9+.\-]*://[^:/@\s]+:)([^@\s]+)(@)"),
+        r"\1***REDACTED***\3",
+    ),
+)
+
+
+def redact_secrets(message: str) -> str:
+    """Mask API keys, bearer tokens, passwords, and DB URI credentials in log text."""
+    redacted = message
+    for pattern, replacement in _SECRET_PATTERNS:
+        redacted = pattern.sub(replacement, redacted)
+    return redacted
+
+
+def _loguru_patcher(record: dict[str, Any]) -> None:
+    """Loguru patcher redacting sensitive tokens in emitted log messages."""
+    record["message"] = redact_secrets(str(record["message"]))
 
 
 class _StdlibLoggerAdapter:
@@ -20,7 +51,8 @@ class _StdlibLoggerAdapter:
         self._module = module
 
     def _fmt(self, message: str) -> str:
-        return f"[{self._module}] {message}" if self._module else message
+        safe_msg = redact_secrets(str(message))
+        return f"[{self._module}] {safe_msg}" if self._module else safe_msg
 
     def bind(self, **kwargs: Any) -> _StdlibLoggerAdapter:
         module = kwargs.get("module", self._module)
@@ -43,10 +75,11 @@ class _StdlibLoggerAdapter:
 
 
 def configure_logging(level: str = "INFO") -> None:
-    """Configure application logging level and format."""
+    """Configure application logging level, formatting, and secret redaction."""
     normalized = level.upper()
     if _loguru_logger is not None:
         _loguru_logger.remove()
+        _loguru_logger.configure(patcher=_loguru_patcher)
         _loguru_logger.add(
             sys.stderr,
             level=normalized,
@@ -62,7 +95,7 @@ def configure_logging(level: str = "INFO") -> None:
 
 
 def get_logger(module_name: str) -> Any:
-    """Return a logger bound with the given module name."""
+    """Return a logger bound with the given module name and secret redaction."""
     if _loguru_logger is not None:
-        return _loguru_logger.bind(module=module_name)
+        return _loguru_logger.bind(module=module_name).patch(_loguru_patcher)
     return _StdlibLoggerAdapter(logging.getLogger(module_name), module=module_name)
