@@ -645,7 +645,7 @@ def _render_toolbar(spec: DashboardSpec, df: pd.DataFrame, dataset_name: str) ->
         if st.button(
             "Undo",
             disabled=not can_undo_dashboard(),
-            use_container_width=True,
+            width="stretch",
             key="btn_dash_undo",
         ):
             undo_dashboard()
@@ -654,19 +654,19 @@ def _render_toolbar(spec: DashboardSpec, df: pd.DataFrame, dataset_name: str) ->
         if st.button(
             "Redo",
             disabled=not can_redo_dashboard(),
-            use_container_width=True,
+            width="stretch",
             key="btn_dash_redo",
         ):
             redo_dashboard()
             st.rerun()
     with c_regen:
-        if st.button("Regenerate Layout", use_container_width=True, key="btn_regen_dashboard"):
+        if st.button("Regenerate Layout", width="stretch", key="btn_regen_dashboard"):
             _generate_or_refresh_dashboard(df, dataset_name)
             st.rerun()
     with c_cop:
         is_open = bool(st.session_state.get("copilot_open", True))
         label = "Hide Copilot" if is_open else "🤖 Copilot"
-        if st.button(label, use_container_width=True, key="btn_toggle_copilot"):
+        if st.button(label, width="stretch", key="btn_toggle_copilot"):
             st.session_state["copilot_open"] = not is_open
             st.rerun()
 
@@ -901,7 +901,7 @@ def _render_visual_controls(
         total_rows = len(full_vis_df)
         shown_rows = min(preview_limit, total_rows)
         st.caption(f"Showing first {shown_rows} of {total_rows} rows")
-        st.dataframe(full_vis_df.head(preview_limit), use_container_width=True)
+        st.dataframe(full_vis_df.head(preview_limit), width="stretch")
         st.download_button(
             "Download full CSV",
             data=full_vis_df.to_csv(index=False).encode("utf-8"),
@@ -1152,7 +1152,7 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
                 }
 
                 if vis.chart_type in {"table", "matrix", "multi_row_card", "gauge"}:
-                    st.plotly_chart(fig, use_container_width=True, config=plotly_cfg)
+                    st.plotly_chart(fig, width="stretch", config=plotly_cfg)
                 else:
                     last_plot_sel: dict[str, list[str]] = st.session_state.setdefault(
                         "dashboard_last_plot_sel", {}
@@ -1161,7 +1161,7 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
                     gen = plot_gens.get(vis.visual_id, 0)
                     sel_event = st.plotly_chart(
                         fig,
-                        use_container_width=True,
+                        width="stretch",
                         key=f"plot_{vis.visual_id}_{gen}",
                         on_select="rerun",
                         selection_mode=("points", "box", "lasso"),

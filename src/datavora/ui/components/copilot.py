@@ -136,7 +136,7 @@ def render_copilot_panel(
             if chip_cols[idx % 2].button(
                 chip,
                 key=f"copilot_chip_{idx}",
-                use_container_width=True,
+                width="stretch",
             ):
                 _run_copilot_message(chip, spec, df, profile, query_data_map)
                 st.rerun()
@@ -158,7 +158,7 @@ def render_copilot_panel(
                                 st.info(turn.message)
 
                             if turn.result_df is not None and not turn.result_df.empty:
-                                st.dataframe(turn.result_df.head(8), use_container_width=True)
+                                st.dataframe(turn.result_df.head(8), width="stretch")
                             if turn.executed_sql:
                                 with st.expander("View validated SQL", expanded=False):
                                     st.code(turn.executed_sql, language="sql")
@@ -182,7 +182,7 @@ def render_copilot_panel(
             )
             submitted = st.form_submit_button(
                 "Apply",
-                use_container_width=True,
+                width="stretch",
                 key="copilot_send_btn",
             )
             if submitted and prompt.strip():

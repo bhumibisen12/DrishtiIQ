@@ -53,7 +53,7 @@ def render_export_page() -> None:
             data=html_bytes,
             file_name=f"{slug}_report.html",
             mime="text/html",
-            use_container_width=True,
+            width="stretch",
         )
     with c2:
         pdf_bytes = export_pdf_report(spec, df, kpis=approved_kpis)
@@ -62,7 +62,7 @@ def render_export_page() -> None:
             data=pdf_bytes,
             file_name=f"{slug}_report.pdf",
             mime="application/pdf",
-            use_container_width=True,
+            width="stretch",
         )
     with c3:
         spec_bytes = export_report_spec_json(spec)
@@ -71,7 +71,7 @@ def render_export_page() -> None:
             data=spec_bytes,
             file_name="report_spec.json",
             mime="application/json",
-            use_container_width=True,
+            width="stretch",
         )
 
     st.subheader("Dataset & BI Packages")
@@ -83,7 +83,7 @@ def render_export_page() -> None:
             data=parquet_bytes,
             file_name=f"{slug}.parquet",
             mime="application/octet-stream",
-            use_container_width=True,
+            width="stretch",
         )
     with d2:
         csv_bytes = export_csv(df)
@@ -92,7 +92,7 @@ def render_export_page() -> None:
             data=csv_bytes,
             file_name=f"{slug}.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
     with d3:
         pbi_bytes = export_powerbi_package(
@@ -107,5 +107,5 @@ def render_export_page() -> None:
             data=pbi_bytes,
             file_name=f"{slug}_powerbi_package.zip",
             mime="application/zip",
-            use_container_width=True,
+            width="stretch",
         )

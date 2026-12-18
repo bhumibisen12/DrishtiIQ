@@ -242,7 +242,7 @@ def render_ask_page() -> None:
                     f"Returned {total_rows} row(s) in {turn.get('elapsed_ms', 0)} ms"
                     f"{repair_badge} — Showing first {shown_rows} of {total_rows} rows"
                 )
-                st.dataframe(df_res.head(preview_limit), use_container_width=True)
+                st.dataframe(df_res.head(preview_limit), width="stretch")
 
                 qid = str(turn["id"])
                 b_col1, b_col2 = st.columns(2)

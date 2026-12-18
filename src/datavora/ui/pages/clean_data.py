@@ -102,14 +102,14 @@ def render_clean_page() -> None:
         col_before, col_after = st.columns(2)
         with col_before:
             st.caption(f"Raw Layer ({len(raw_df)} rows)")
-            st.dataframe(raw_df.head(20), use_container_width=True)
+            st.dataframe(raw_df.head(20), width="stretch")
         with col_after:
             st.caption(f"Clean Layer ({len(clean_df)} rows)")
-            st.dataframe(clean_df.head(20), use_container_width=True)
+            st.dataframe(clean_df.head(20), width="stretch")
 
         st.subheader("Transformation Log")
         if etl_result.transformation_log:
             log_df = pd.DataFrame([entry.model_dump() for entry in etl_result.transformation_log])
-            st.dataframe(log_df, use_container_width=True)
+            st.dataframe(log_df, width="stretch")
         else:
             st.info("No transformation steps were applied (pass-through to clean/analytics).")

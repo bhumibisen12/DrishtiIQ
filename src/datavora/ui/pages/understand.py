@@ -75,7 +75,7 @@ def render_understand_page() -> None:
                 for d in understanding.column_descriptions
             ]
         )
-        st.dataframe(desc_df, use_container_width=True)
+        st.dataframe(desc_df, width="stretch")
 
     st.subheader("Suggested KPIs (Review & Edit)")
     if not understanding.suggested_kpis:

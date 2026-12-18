@@ -186,10 +186,10 @@ def _render_home_summary(profile: DatasetProfile, raw_df: pd.DataFrame) -> None:
     st.progress(int(round(quality_score)))
 
     st.subheader("Dataset Preview")
-    st.dataframe(raw_df.head(50), use_container_width=True)
+    st.dataframe(raw_df.head(50), width="stretch")
 
     st.subheader("Column Profiling Summary")
-    st.dataframe(build_profile_display_dataframe(profile), use_container_width=True)
+    st.dataframe(build_profile_display_dataframe(profile), width="stretch")
 
     _render_visual_gallery(profile, raw_df)
 
@@ -231,7 +231,7 @@ def _render_visual_gallery(profile: DatasetProfile, df: pd.DataFrame) -> None:
                 fig = rendered_by_id.get(rec.visual.visual_id)
                 if fig is not None:
                     fig.update_layout(height=230, margin={"l": 10, "r": 10, "t": 36, "b": 10})
-                    st.plotly_chart(fig, use_container_width=True)
+                    st.plotly_chart(fig, width="stretch")
                 else:
                     st.caption(f"Preview unavailable ({rec.visual.chart_type})")
                 st.caption(rec.reason)
