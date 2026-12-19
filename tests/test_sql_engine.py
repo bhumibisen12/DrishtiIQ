@@ -360,3 +360,72 @@ render_ask_page()
     clear_btn.click().run()
     assert not at.exception
     assert len(at.session_state["chat_history"]) == 0
+
+
+def test_ask_analyze_handles_columns_name_and_skips_column_0_as_metric(tmp_path: Path) -> None:
+    """`give me all columns name` returns schema even with a `Name` col and skips `column_0`."""
+    import duckdb
+    from streamlit.testing.v1 import AppTest
+
+    from drishtiiq.data import ETLResult, TransformPlan, profile_dataframe
+
+    df = pd.DataFrame(
+        {
+            "column_0": [0, 1, 2],
+            "Brand": ["Dell", "Lenovo", "HP"],
+            "Name": ["Dell Inspiron 15", "Lenovo Ideapad 3", "HP Pavilion 15"],
+            "Price": [55000.0, 49900.0, 62000.0],
+        }
+    )
+    raw_pq = tmp_path / "laptops.parquet"
+    df.to_parquet(raw_pq, index=False)
+    profile = profile_dataframe(df, dataset_name="laptops")
+    duckdb_path = tmp_path / "laptops.duckdb"
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(TransformPlan(dataset_name="laptops", steps=[]).model_dump_json())
+
+    with duckdb.connect(str(duckdb_path)) as conn:
+        conn.register("_tmp_df", df)
+        conn.execute("CREATE TABLE analytics_laptops AS SELECT * FROM _tmp_df")
+
+    etl_res = ETLResult(
+        dataset_id="laptops",
+        raw_parquet_path=raw_pq,
+        clean_parquet_path=raw_pq,
+        analytics_parquet_path=raw_pq,
+        duckdb_path=duckdb_path,
+        duckdb_tables={"analytics": "analytics_laptops"},
+        transform_plan_path=plan_path,
+        transformation_log=[],
+        validation_passed=True,
+    )
+
+    at = AppTest.from_string(
+        """
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.ask_analyze import render_ask_page
+init_session_state()
+render_ask_page()
+        """,
+        default_timeout=20,
+    )
+    at.session_state["profile"] = profile
+    at.session_state["raw_parquet_path"] = raw_pq
+    at.session_state["analytics_df"] = df
+    at.session_state["etl_result"] = etl_res
+    at.run()
+
+    # Exact user phrasing that previously grouped by `Name` and summed `column_0`:
+    at.chat_input[0].set_value("give me all columns name").run()
+    assert not at.exception
+    col_df = at.session_state["chat_history"][0]["df"]
+    assert list(col_df["column"]) == ["column_0", "Brand", "Name", "Price"]
+
+    # Combined categorical + numeric filter uses `Price`, NOT `column_0`
+    at.chat_input[0].set_value("average price for brand lenovo under 60000").run()
+    assert not at.exception
+    sql_used = at.session_state["chat_history"][1]["sql"]
+    assert '"Price"' in sql_used
+    assert '"column_0"' not in sql_used
+    ans_df = at.session_state["chat_history"][1]["df"]
+    assert float(ans_df.iloc[0]["Price_avg"]) == pytest.approx(49900.0)

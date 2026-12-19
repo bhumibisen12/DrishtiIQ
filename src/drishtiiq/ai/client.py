@@ -502,22 +502,28 @@ _DEMO_SQL_STOPWORDS: frozenset[str] = frozenset(
         "at",
         "average",
         "avg",
+        "ascending",
         "best",
         "between",
         "bottom",
         "by",
+        "column",
+        "columns",
         "compare",
         "count",
         "data",
         "dataset",
         "day",
         "days",
+        "descending",
         "describe",
         "distinct",
         "each",
         "entries",
         "equals",
         "every",
+        "field",
+        "fields",
         "filter",
         "find",
         "first",
@@ -557,6 +563,8 @@ _DEMO_SQL_STOPWORDS: frozenset[str] = frozenset(
         "month",
         "monthly",
         "most",
+        "name",
+        "names",
         "null",
         "nulls",
         "number",
@@ -681,8 +689,15 @@ def _classify_schema_columns(
         else:
             cat_cols.append(name)
 
-    # Prefer business measure columns ahead of numeric ID columns when picking defaults.
-    non_id_nums = [c for c in num_cols if not c.lower().endswith("_id") and c.lower() != "id"]
+    # Prefer business measure columns ahead of numeric ID / auto-generated index columns.
+    index_like = {"id", "idx", "index", "rowid", "row_id", "s_no", "sr_no", "sl_no", "column_0"}
+    non_id_nums = [
+        c
+        for c in num_cols
+        if not c.lower().endswith("_id")
+        and c.lower() not in index_like
+        and not c.lower().startswith("unnamed")
+    ]
     id_nums = [c for c in num_cols if c not in non_id_nums]
     return all_cols, [*non_id_nums, *id_nums], date_cols, cat_cols
 
@@ -694,14 +709,16 @@ def _match_columns_in_question(
 ) -> tuple[list[str], str | None]:
     """Identify columns referenced in `question` and optional KPI aggregation hint."""
     q_lower = question.lower()
-    q_norm = re.sub(r"[_\s]+", " ", q_lower)
+    # Strip metadata phrasing ("columns name") so a column literally named `Name` isn't matched.
+    q_clean = re.sub(r"\bcolumns?\s+names?\b", "columns", q_lower)
+    q_norm = re.sub(r"[_\s]+", " ", q_clean)
     matched: list[str] = []
 
     # Longer column names checked first so `order_date` precedes `date`.
     for col in sorted(all_cols, key=len, reverse=True):
         c_lower = col.lower()
         c_norm = re.sub(r"[_\s]+", " ", c_lower)
-        if re.search(rf"\b{re.escape(c_lower)}\b", q_lower) or re.search(
+        if re.search(rf"\b{re.escape(c_lower)}\b", q_clean) or re.search(
             rf"\b{re.escape(c_norm)}\b", q_norm
         ):
             matched.append(col)
@@ -791,9 +808,31 @@ def _extract_where_clauses(
         clauses.append("(" + " OR ".join(or_parts) + ")")
         used_vals.add(raw_val.lower())
 
-    # 3. `in <Value>` / `for <Value>` / `only <Value>` when `<Value>` is non-column & non-stopword
-    if not clauses and cat_cols:
-        for m in re.finditer(r"\b(?:in|for|only|from)\s+([A-Z][a-zA-Z0-9_-]{1,30})\b", question):
+    # 3. `in/for/only/from/with <Value>` or `<cat_col> <Value>` (case-insensitive)
+    text_clause_added = bool(used_vals)
+    if not text_clause_added and cat_cols:
+        for cat_c in matched_cols:
+            if cat_c not in cat_cols:
+                continue
+            m = re.search(
+                rf"\b{re.escape(cat_c.lower())}\s+([a-zA-Z0-9_-]{{2,30}})\b",
+                q_lower,
+            )
+            if m:
+                tok = m.group(1).strip()
+                if tok not in _DEMO_SQL_STOPWORDS and tok not in col_lookup and not tok.isdigit():
+                    esc = tok.replace("'", "''")
+                    clauses.append(f"LOWER(CAST(\"{cat_c}\" AS VARCHAR)) LIKE '%{esc}%'")
+                    used_vals.add(tok)
+                    text_clause_added = True
+                    break
+
+    if not text_clause_added and cat_cols:
+        for m in re.finditer(
+            r"\b(?:in|for|only|from|with)\s+([a-zA-Z][a-zA-Z0-9_-]{1,30})\b",
+            question,
+            re.IGNORECASE,
+        ):
             tok = m.group(1).strip()
             low = tok.lower()
             if low in _DEMO_SQL_STOPWORDS or low in col_lookup or low in used_vals:

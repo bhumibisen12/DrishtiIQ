@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 import streamlit as st
 
@@ -165,6 +167,23 @@ def _suggest_starter_questions(profile: DatasetProfile) -> list[str]:
     return suggestions[:5]
 
 
+def _is_schema_question(question: str) -> bool:
+    """Return True when the user is asking for dataset column names / schema metadata."""
+    q_lower = question.strip().lower()
+    if not re.search(r"\b(?:columns?|fields?|schema)\b", q_lower):
+        return False
+    if re.search(r"\b(?:null|nulls|missing|blank|empty|unique|distinct)\b", q_lower):
+        return False
+    return bool(
+        re.search(
+            r"\b(?:all|what|which|list|show|give|get|tell|name|names|describe|count|how|many|"
+            r"kaun|batao|dikhao)\b",
+            q_lower,
+        )
+        or q_lower in {"columns", "column", "fields", "schema"}
+    )
+
+
 def _execute_chat_question(
     engine: SQLEngine,
     question: str,
@@ -172,13 +191,10 @@ def _execute_chat_question(
 ) -> None:
     """Run NL -> validated DuckDB SQL and append conversational turn to `chat_history`."""
     approved_kpis = st.session_state.get("approved_kpis", [])
-    q_lower = question.strip().lower()
     profile = st.session_state.get("profile")
 
     # Handle meta-schema questions conversationally without sending a redundant table scan
-    if profile is not None and any(
-        kw in q_lower for kw in ("what columns", "list columns", "column names", "schema")
-    ):
+    if profile is not None and _is_schema_question(question):
         schema_df = pd.DataFrame(
             [
                 {
@@ -191,14 +207,14 @@ def _execute_chat_question(
                 for c in profile.columns
             ]
         )
+        col_list = ", ".join(f"`{c.name}`" for c in profile.columns)
         st.session_state["chat_history"].append(
             {
                 "id": f"q_{len(st.session_state['chat_history']) + 1}",
                 "question": question,
                 "answer": (
                     f"This dataset (**{profile.dataset_name}**) has **{profile.row_count:,} rows** "
-                    f"and **{profile.column_count} columns**: "
-                    + ", ".join(f"`{c.name}`" for c in profile.columns[:12])
+                    f"and **{profile.column_count} columns**: {col_list}"
                 ),
                 "sql": None,
                 "df": schema_df,
@@ -339,7 +355,7 @@ def render_ask_page() -> None:
     h_col1, h_col2 = st.columns([4, 1])
     h_col1.caption(
         f"Active dataset: `{profile.dataset_name}` ({profile.row_count:,} rows) | "
-        "Available columns: " + ", ".join(f"`{c.name}`" for c in profile.columns[:10])
+        "Available columns: " + ", ".join(f"`{c.name}`" for c in profile.columns)
     )
     if h_col2.button("Clear Chat", key="btn_ask_clear", width="stretch"):
         st.session_state["chat_history"] = []
