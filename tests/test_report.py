@@ -288,3 +288,43 @@ def test_plotly_renderer_renders_all_eight_visual_types() -> None:
     fb = build_fallback_report_spec([], {"sales": df}, "Overview")
     fig = render_visual(fb.visuals[0], df)
     assert isinstance(fig, go.Figure)
+
+
+def test_treemap_and_sunburst_handle_empty_and_null_path_labels() -> None:
+    """Treemap and sunburst normalize empty/null/zero rows without Plotly leaf errors."""
+    df = pd.DataFrame(
+        {
+            "category": ["", "   ", None, "Laptop", "Laptop"],
+            "sub_cat": ["Budget", None, "Gaming", "Pro", ""],
+            "price": [400.0, 250.0, 1200.0, 2000.0, 0.0],
+        }
+    )
+    for ctype in ("treemap", "sunburst"):
+        vis = VisualSpec(
+            visual_id=f"v_{ctype}",
+            title=f"Price {ctype}",
+            type=ctype,
+            query_id="main",
+            x="category",
+            y="price",
+            group_by="sub_cat",
+            aggregation="sum",
+        )
+        fig = render_visual(vis, df)
+        assert isinstance(fig, go.Figure)
+        assert len(fig.data) == 1
+
+    # Zero-only values cleanly fall back to empty-notice placeholder figure
+    zero_df = pd.DataFrame({"category": ["", "A"], "price": [0.0, -10.0]})
+    vis_zero = VisualSpec(
+        visual_id="v_treemap_zero",
+        title="Zero Treemap",
+        type="treemap",
+        query_id="main",
+        x="category",
+        y="price",
+        aggregation="sum",
+    )
+    zero_fig = render_visual(vis_zero, zero_df)
+    assert isinstance(zero_fig, go.Figure)
+    assert len(zero_fig.data) == 0

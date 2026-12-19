@@ -749,6 +749,23 @@ def _render_pareto(visual: VisualSpec, agg_df: pd.DataFrame, colorway: list[str]
     return fig
 
 
+def _prepare_hierarchy_df(
+    df: pd.DataFrame,
+    path: list[str],
+    value_col: str,
+) -> pd.DataFrame:
+    """Normalize hierarchy path labels and aggregate positive leaf values for treemap/sunburst."""
+    clean = df[[*path, value_col]].copy()
+    for col in path:
+        series = clean[col].astype("string").fillna("(Missing)").str.strip()
+        clean[col] = series.replace("", "(Missing)")
+    clean[value_col] = pd.to_numeric(clean[value_col], errors="coerce").fillna(0.0)
+    clean = clean.loc[clean[value_col] > 0.0]
+    if clean.empty:
+        return clean
+    return clean.groupby(path, as_index=False, sort=False)[value_col].sum()
+
+
 def _render_waterfall(visual: VisualSpec, agg_df: pd.DataFrame) -> go.Figure:
     """Render a contribution waterfall chart with a final total bar."""
     assert visual.x_column is not None
@@ -1193,8 +1210,16 @@ def render_visual(
             path = [visual.x_column]
             if visual.color_column and visual.color_column != visual.x_column:
                 path.append(visual.color_column)
+            hier_df = _prepare_hierarchy_df(agg_df, path, visual.y_columns[0])
+            if hier_df.empty:
+                return _render_empty_figure(
+                    visual,
+                    theme_id=theme_id,
+                    font_family=font_family,
+                    density=density,
+                )
             fig = px.treemap(
-                agg_df,
+                hier_df,
                 path=path,
                 values=visual.y_columns[0],
                 title=visual.title,
@@ -1205,8 +1230,16 @@ def render_visual(
             path = [visual.x_column]
             if visual.color_column and visual.color_column != visual.x_column:
                 path.append(visual.color_column)
+            hier_df = _prepare_hierarchy_df(agg_df, path, visual.y_columns[0])
+            if hier_df.empty:
+                return _render_empty_figure(
+                    visual,
+                    theme_id=theme_id,
+                    font_family=font_family,
+                    density=density,
+                )
             fig = px.sunburst(
-                agg_df,
+                hier_df,
                 path=path,
                 values=visual.y_columns[0],
                 title=visual.title,
