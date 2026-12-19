@@ -1,28 +1,25 @@
 {
   "template_id": "executive_summary",
-  "name": "Executive Summary",
-  "description": "4 KPI cards on top, 1 primary trend, 2 breakdown visuals, and 1 detail table.",
+  "name": "Executive Summary (A4)",
+  "description": "Single A4 executive page: 4 KPIs on top, primary trend, and dual analytical breakdowns.",
   "preview_layout": [
     "[KPI][KPI][KPI][KPI]",
     "[   Primary Trend   ]",
-    "[Breakdown][Breakdwn]",
-    "[   Detail Table    ]"
+    "[Breakdown][Dist/Pie]"
   ],
   "pages": [
     {
       "page_id": "exec_overview",
       "title": "Executive Overview",
       "slots": [
-        { "slot_id": "kpi_1", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 0, "width": 3, "height": 2, "column_hints": ["revenue", "sales", "amount", "salary", "sessions"] },
-        { "slot_id": "kpi_2", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 3, "width": 3, "height": 2, "column_hints": ["profit", "conversions", "units", "score"] },
-        { "slot_id": "kpi_3", "role": "kpi", "preferred_types": ["card", "multi_row_card"], "row": 0, "col": 6, "width": 3, "height": 2, "column_hints": ["units", "tenure", "bounce"] },
+        { "slot_id": "kpi_1", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 0, "width": 3, "height": 2, "column_hints": ["revenue", "sales", "price", "salary", "sessions"] },
+        { "slot_id": "kpi_2", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 3, "width": 3, "height": 2, "column_hints": ["profit", "rating", "discount", "conversions", "score"] },
+        { "slot_id": "kpi_3", "role": "kpi", "preferred_types": ["card", "multi_row_card"], "row": 0, "col": 6, "width": 3, "height": 2, "column_hints": ["units", "tenure", "bounce", "ram"] },
         { "slot_id": "kpi_4", "role": "kpi", "preferred_types": ["multi_row_card", "gauge", "card"], "row": 0, "col": 9, "width": 3, "height": 2, "column_hints": [] },
-        { "slot_id": "trend_1", "role": "trend", "preferred_types": ["line", "area", "combo"], "row": 1, "col": 0, "width": 12, "height": 4, "column_hints": ["date", "revenue", "sessions", "salary"] },
-        { "slot_id": "brk_1", "role": "breakdown", "preferred_types": ["bar", "stacked_bar", "donut"], "row": 2, "col": 0, "width": 6, "height": 4, "column_hints": ["region", "department", "channel", "category"] },
-        { "slot_id": "brk_2", "role": "breakdown", "preferred_types": ["donut", "treemap", "pie", "bar"], "row": 2, "col": 6, "width": 6, "height": 4, "column_hints": ["category", "role", "device"] },
-        { "slot_id": "tbl_1", "role": "table", "preferred_types": ["table"], "row": 3, "col": 0, "width": 12, "height": 5, "column_hints": [] }
+        { "slot_id": "trend_1", "role": "trend", "preferred_types": ["line", "area", "combo", "bar"], "row": 1, "col": 0, "width": 12, "height": 3, "column_hints": ["date", "revenue", "price", "sessions", "salary"] },
+        { "slot_id": "brk_1", "role": "breakdown", "preferred_types": ["bar", "stacked_bar", "donut"], "row": 2, "col": 0, "width": 6, "height": 3, "column_hints": ["region", "brand", "department", "channel", "category"] },
+        { "slot_id": "brk_2", "role": "breakdown", "preferred_types": ["donut", "treemap", "pie", "histogram"], "row": 2, "col": 6, "width": 6, "height": 3, "column_hints": ["category", "role", "device"] }
       ]
     }
   ]
 }
-

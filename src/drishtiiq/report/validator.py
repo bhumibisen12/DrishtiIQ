@@ -425,7 +425,14 @@ def build_fallback_dashboard_spec(
     primary_qid = next(iter(metadata_map.keys()))
     meta = metadata_map[primary_qid]
 
-    numeric_cols = [c for c in meta.columns if _is_numeric_dtype_str(meta.dtypes.get(c, ""))]
+    raw_numeric_cols = [c for c in meta.columns if _is_numeric_dtype_str(meta.dtypes.get(c, ""))]
+    numeric_cols = [
+        c
+        for c in raw_numeric_cols
+        if not c.lower().endswith("_id")
+        and c.lower() not in {"id", "idx", "index", "column_0", "rowid", "row_id"}
+        and not c.lower().startswith("unnamed")
+    ] or raw_numeric_cols
     date_cols = [
         c
         for c in meta.columns
@@ -435,17 +442,29 @@ def build_fallback_dashboard_spec(
     cat_cols = [
         c
         for c in meta.columns
-        if c not in numeric_cols and c not in date_cols and 1 <= meta.cardinality.get(c, 0) <= 30
+        if c not in raw_numeric_cols
+        and c not in date_cols
+        and 1 <= meta.cardinality.get(c, 0) <= 30
     ]
+
+    def _metric_agg_and_prefix(col_name: str) -> tuple[str, str]:
+        low = col_name.lower()
+        avg_tokens = ("price", "mrp", "rate", "rating", "score", "discount", "pct", "salary", "age")
+        return ("avg", "Average") if any(t in low for t in avg_tokens) else ("sum", "Total")
 
     visuals: list[VisualSpec] = []
 
-    # 1. KPI Cards on top
+    # 1. KPI Cards on top (data-analyst aggregation + business titles)
     for idx, col in enumerate(numeric_cols[:3], start=1):
-        kpi_title = f"Total {col.replace('_', ' ').title()}"
+        m_agg, m_prefix = _metric_agg_and_prefix(col)
+        clean_col = col.replace("_", " ").title()
+        kpi_title = f"{m_prefix} {clean_col}"
         if idx - 1 < len(kpis):
             kpi_obj = kpis[idx - 1]
             kpi_title = getattr(kpi_obj, "label", None) or kpi_obj.name
+            formula_low = str(getattr(kpi_obj, "formula", "")).lower()
+            if any(w in formula_low for w in ("mean", "avg", "average")):
+                m_agg = "avg"
         visuals.append(
             VisualSpec(
                 visual_id=f"card_{idx}",
@@ -453,7 +472,7 @@ def build_fallback_dashboard_spec(
                 chart_type="card",
                 query_id=primary_qid,
                 y_columns=[col],
-                aggregation="sum",
+                aggregation=m_agg,
                 size="sm",
                 layout_width="third",
             )
@@ -474,15 +493,16 @@ def build_fallback_dashboard_spec(
 
     # 2. Trend chart next
     if date_cols and numeric_cols:
+        t_agg, t_prefix = _metric_agg_and_prefix(numeric_cols[0])
         visuals.append(
             VisualSpec(
                 visual_id="trend_1",
-                title=f"{numeric_cols[0].replace('_', ' ').title()} Trend",
+                title=f"{t_prefix} {numeric_cols[0].replace('_', ' ').title()} Over Time",
                 chart_type="line",
                 query_id=primary_qid,
                 x_column=date_cols[0],
                 y_columns=[numeric_cols[0]],
-                aggregation="sum",
+                aggregation=t_agg,
                 sort="asc",
                 size="full",
                 layout_width="full",
@@ -491,16 +511,19 @@ def build_fallback_dashboard_spec(
 
     # 3. Breakdown charts
     if cat_cols and numeric_cols:
+        b_agg, b_prefix = _metric_agg_and_prefix(numeric_cols[0])
+        num_label = numeric_cols[0].replace("_", " ").title()
+        cat_label = cat_cols[0].replace("_", " ").title()
         drill = cat_cols[:2] if len(cat_cols) >= 2 else []
         visuals.append(
             VisualSpec(
                 visual_id="breakdown_bar_1",
-                title=f"{numeric_cols[0].replace('_', ' ').title()} by {cat_cols[0].title()}",
+                title=f"{b_prefix} {num_label} by {cat_label}",
                 chart_type="bar",
                 query_id=primary_qid,
                 x_column=cat_cols[0],
                 y_columns=[numeric_cols[0]],
-                aggregation="sum",
+                aggregation=b_agg,
                 sort="desc",
                 top_n=10,
                 size="md",
@@ -512,7 +535,7 @@ def build_fallback_dashboard_spec(
             visuals.append(
                 VisualSpec(
                     visual_id="breakdown_pie_1",
-                    title=f"Share by {cat_cols[0].title()}",
+                    title=f"{num_label} Share by {cat_label}",
                     chart_type="pie",
                     query_id=primary_qid,
                     x_column=cat_cols[0],
@@ -525,15 +548,16 @@ def build_fallback_dashboard_spec(
                 )
             )
 
-    # 4. Detail table last
+    # 4. Summary table (named cleanly; stripped in A4 executive dashboard UI)
+    summary_cols = [c for c in meta.columns if c.lower() not in {"column_0"}][:8]
     visuals.append(
         VisualSpec(
             visual_id="detail_table",
-            title="Detailed Records",
+            title=f"{dataset_name.replace('_', ' ').title()} Summary Snapshot",
             chart_type="table",
             query_id=primary_qid,
-            y_columns=meta.columns[:8],
-            top_n=50,
+            y_columns=summary_cols or meta.columns[:8],
+            top_n=25,
             size="full",
             layout_width="full",
         )

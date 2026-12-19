@@ -210,3 +210,50 @@ render_home_page()
     assert not at.exception
     assert at.session_state["dashboard_spec"] is not None
     assert len(at.session_state["dashboard_spec"].visuals) == 12
+
+
+def test_analyst_kpi_naming_skips_index_and_builds_single_a4_dashboard_without_detail_table() -> (
+    None
+):
+    """Dashboard builds 1 A4 page with analyst KPI names, no `column_0`, and no detail table."""
+    df = pd.DataFrame(
+        {
+            "column_0": list(range(12)),
+            "Brand": ["Dell", "Lenovo", "HP", "ASUS"] * 3,
+            "Category": ["Gaming", "Ultrabook", "Business"] * 4,
+            "Price": [55000.0, 49900.0, 62000.0, 48000.0] * 3,
+            "Rating": [4.3, 4.5, 4.2, 4.6] * 3,
+        }
+    )
+    profile = profile_dataframe(df, dataset_name="laptops_catalog", source_type="csv")
+    recs = recommend_charts(profile, query_id="main")
+    default_top = [r.visual for r in recs if r.selected_by_default]
+
+    # Top-12 default recommendations exclude `column_0` and raw detail tables
+    assert all(v.chart_type != "table" for v in default_top)
+    assert all("column_0" not in v.y_columns for v in default_top)
+    kpi_titles = [v.title for v in default_top if v.chart_type in {"card", "kpi_card"}]
+    assert "Average Price" in kpi_titles
+    assert "Average Rating" in kpi_titles
+
+    # Dashboard page auto-build creates a compact single A4 page with zero raw tables
+    at = AppTest.from_string(
+        """
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
+init_session_state()
+render_dashboard_page()
+        """,
+        default_timeout=20,
+    )
+    at.session_state["analytics_df"] = df
+    at.session_state["profile"] = profile
+    at.run()
+    assert not at.exception
+
+    spec: DashboardSpec = at.session_state["dashboard_spec"]
+    assert len(spec.pages) == 1
+    assert spec.density == "compact"
+    assert all(v.chart_type != "table" for v in spec.visuals)
+    assert all("column_0" not in v.y_columns for v in spec.visuals)
+    assert all(v.position.height <= 3 for v in spec.visuals)

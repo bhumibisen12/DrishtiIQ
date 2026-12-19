@@ -20,11 +20,13 @@ from drishtiiq.report import (
     FilterChip,
     FilterState,
     GlobalFilterSpec,
+    ReportPage,
     VisualPosition,
     VisualSpec,
     apply_drill_to_visual,
     apply_filter_state,
     apply_template,
+    assign_grid_positions,
     build_filtered_duckdb_sql,
     build_report_snapshot,
     build_visual_sql,
@@ -39,6 +41,7 @@ from drishtiiq.report import (
     list_saved_dashboards,
     load_dashboard_spec,
     prepare_visual_data,
+    recommend_charts,
     render_visual,
     save_dashboard_spec,
     validate_dashboard_spec,
@@ -108,6 +111,12 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
             background-color: {theme.background};
             color: {theme.text_color};
             font-family: {effective_font};
+        }}
+        .stApp .block-container {{
+            max-width: 1180px;
+            margin: 0 auto;
+            padding-top: 1rem;
+            padding-bottom: 1.5rem;
         }}
         .stApp h1, .stApp h2, .stApp h3 {{
             color: {theme.text_color};
@@ -620,25 +629,101 @@ def _render_global_slicers(
     return updated
 
 
+def _enforce_a4_executive_layout(
+    spec: DashboardSpec,
+    df: pd.DataFrame,
+    profile: DatasetProfile | None,
+    query_data: dict[str, pd.DataFrame] | None = None,
+) -> DashboardSpec:
+    """Shape auto-built dashboards into a single A4 page with no raw detailed-record tables."""
+    kept_visuals: list[VisualSpec] = [
+        vis
+        for vis in spec.visuals
+        if not (vis.chart_type == "table" and not vis.visual_id.startswith("custom_"))
+    ]
+    if profile is not None and len(kept_visuals) < 4:
+        recs = [
+            r.visual
+            for r in recommend_charts(profile, query_id="main")
+            if r.visual.chart_type != "table"
+        ]
+        seen_ids = {v.visual_id for v in kept_visuals}
+        for rec_vis in recs:
+            if rec_vis.visual_id not in seen_ids and len(kept_visuals) < 6:
+                kept_visuals.append(rec_vis)
+                seen_ids.add(rec_vis.visual_id)
+
+    a4_visuals = assign_grid_positions(kept_visuals)
+    compacted: list[VisualSpec] = []
+    for vis in a4_visuals:
+        target_h = 2 if vis.chart_type in {"card", "kpi_card", "multi_row_card", "gauge"} else 3
+        pos = vis.position.model_copy(update={"height": target_h})
+        compacted.append(vis.model_copy(update={"position": pos}))
+
+    a4_page = ReportPage(
+        page_id="overview",
+        title="Executive A4 Overview",
+        visual_ids=[v.visual_id for v in compacted],
+        description="Single A4 executive analytical overview.",
+    )
+    candidate = spec.model_copy(
+        update={
+            "density": "compact",
+            "pages": [a4_page],
+            "visuals": compacted,
+        }
+    )
+    return validate_dashboard_spec(candidate, query_data or {"main": df})
+
+
 def _generate_or_refresh_dashboard(df: pd.DataFrame, dataset_name: str) -> None:
-    """Design and store a validated `DashboardSpec` in `st.session_state` with history."""
+    """Design and store a single-page A4 executive `DashboardSpec` without raw detail tables."""
     approved_kpis = st.session_state.get("approved_kpis", [])
     user_goal = st.session_state.get("user_goal", "Executive analytics overview")
+    profile = st.session_state.get("profile")
     current = get_dashboard_spec()
     theme_id = current.theme_id if current else "clean_light"
-    template_id = current.template_id if current else "executive_overview"
+    template_id = current.template_id if current else "executive_summary"
 
-    with st.spinner("Designing validated DashboardSpec layout..."):
-        spec, used_fallback = design_dashboard(
-            kpis=approved_kpis,
-            query_results={"main": df},
-            user_goal=user_goal,
-            dataset_name=dataset_name,
-            theme_id=theme_id,
-            template_id=template_id,
-            llm_client=get_active_llm_client(),
-        )
-        set_dashboard_spec(spec, record_history=True)
+    with st.spinner("Designing A4 Executive Dashboard..."):
+        used_fallback = False
+        if profile is not None:
+            recs = recommend_charts(profile, query_id="main")
+            if recs:
+                spec = apply_template(
+                    template_id,
+                    profile,
+                    recs,
+                    current_spec=None,
+                    query_id="main",
+                    theme_id=theme_id,
+                )
+            else:
+                spec, used_fallback = design_dashboard(
+                    kpis=approved_kpis,
+                    query_results={"main": df},
+                    user_goal=user_goal,
+                    dataset_name=dataset_name,
+                    theme_id=theme_id,
+                    template_id=template_id,
+                    llm_client=get_active_llm_client(),
+                )
+        else:
+            spec, used_fallback = design_dashboard(
+                kpis=approved_kpis,
+                query_results={"main": df},
+                user_goal=user_goal,
+                dataset_name=dataset_name,
+                theme_id=theme_id,
+                template_id=template_id,
+                llm_client=get_active_llm_client(),
+            )
+        base_query_data = {
+            "main": df,
+            **st.session_state.get("dashboard_query_data", {}),
+        }
+        a4_spec = _enforce_a4_executive_layout(spec, df, profile, query_data=base_query_data)
+        set_dashboard_spec(a4_spec, record_history=True)
         st.session_state["report_used_fallback"] = used_fallback
 
 

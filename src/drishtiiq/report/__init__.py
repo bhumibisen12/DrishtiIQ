@@ -31,6 +31,9 @@ from drishtiiq.report.models import (
 from drishtiiq.report.recommender import (
     ChartRecommendation,
     build_dashboard_from_recommendations,
+    format_business_title,
+    infer_analyst_aggregation,
+    is_index_or_code_column,
     recommend_charts,
 )
 from drishtiiq.report.renderer import (
@@ -136,11 +139,14 @@ __all__ = [
     "enforce_layout_order",
     "extract_query_metadata",
     "extract_selection_values",
+    "format_business_title",
     "format_filter_summary",
     "format_kpi_delta",
     "format_kpi_value",
     "get_dashboard_template",
     "get_dashboard_theme",
+    "infer_analyst_aggregation",
+    "is_index_or_code_column",
     "is_supported_theme_id",
     "list_saved_dashboards",
     "list_templates",

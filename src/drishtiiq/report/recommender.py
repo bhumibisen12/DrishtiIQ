@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
@@ -33,6 +34,76 @@ class ChartRecommendation(BaseModel):
     category: str = Field(..., min_length=1)
     reason: str = Field(..., min_length=1)
     selected_by_default: bool = Field(default=False)
+
+
+_INDEX_CODE_NAMES: frozenset[str] = frozenset(
+    {
+        "id",
+        "idx",
+        "index",
+        "rowid",
+        "row_id",
+        "s_no",
+        "sr_no",
+        "sl_no",
+        "row_num",
+        "column_0",
+        "postal_code",
+        "zip",
+        "zipcode",
+        "pin_code",
+        "phone",
+    }
+)
+
+_AVG_METRIC_TOKENS: tuple[str, ...] = (
+    "price",
+    "mrp",
+    "rate",
+    "rating",
+    "score",
+    "discount",
+    "pct",
+    "percent",
+    "ratio",
+    "margin",
+    "age",
+    "tenure",
+    "duration",
+    "latency",
+    "bmi",
+    "salary",
+    "wage",
+    "bounce",
+    "unit_cost",
+    "cost_per",
+)
+
+
+def is_index_or_code_column(col_name: str) -> bool:
+    """Return True when `col_name` represents a row index, ID, or postal/phone code."""
+    low = col_name.strip().lower()
+    return (
+        low in _INDEX_CODE_NAMES
+        or low.endswith("_id")
+        or low.startswith("unnamed")
+        or low == "year"
+    )
+
+
+def infer_analyst_aggregation(col_name: str) -> tuple[str, str]:
+    """Return `(agg_op, title_prefix)` chosen as a data analyst for `col_name`."""
+    low = col_name.strip().lower()
+    if any(tok in low for tok in _AVG_METRIC_TOKENS):
+        return "avg", "Average"
+    return "sum", "Total"
+
+
+def format_business_title(name: str) -> str:
+    """Convert raw snake_case / camelCase identifiers into clean business display names."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name.strip())
+    spaced = re.sub(r"[_\-]+", " ", spaced)
+    return re.sub(r"\s+", " ", spaced).strip().title()
 
 
 def _is_non_negative(col: ColumnProfile) -> bool:
@@ -117,7 +188,9 @@ def recommend_charts(
         if (c.unique_count is None or c.unique_count > 1 or profile.row_count <= 1)
     ]
     dates = [c for c in non_constant if c.semantic_type == "date"]
-    measures = [c for c in non_constant if c.semantic_type == "measure"]
+    raw_measures = [c for c in non_constant if c.semantic_type == "measure"]
+    business_measures = [c for c in raw_measures if not is_index_or_code_column(c.name)]
+    measures = business_measures if business_measures else raw_measures
     geos = [c for c in non_constant if c.semantic_type == "geo"]
     categories = [c for c in non_constant if c.semantic_type == "category"]
 
@@ -127,62 +200,67 @@ def recommend_charts(
     candidates: list[ChartRecommendation] = []
     seen: set[tuple[str, str | None, tuple[str, ...], str | None]] = set()
 
-    # 1. KPI Cards, Multi-Row Card & Gauge
+    # 1. KPI Cards, Multi-Row Card & Gauge (data-analyst aggregation & clean business names)
     for idx, m in enumerate(measures[:3]):
+        kpi_agg, kpi_prefix = infer_analyst_aggregation(m.name)
+        clean_m = format_business_title(m.name)
         _add_candidate(
             candidates,
             seen,
             visual=VisualSpec(
                 visual_id=f"rec_card_{m.name}",
-                title=f"Total {m.name.replace('_', ' ').title()}",
+                title=f"{kpi_prefix} {clean_m}",
                 chart_type="card",
                 query_id=query_id,
                 y_columns=[m.name],
-                aggregation="sum",
+                aggregation=kpi_agg,
                 size="sm",
                 layout_width="third",
             ),
             score=96 - idx * 4,
             category="kpi",
-            reason=f"Primary summary KPI for numeric measure '{m.name}'.",
+            reason=f"Analyst {kpi_agg.upper()} KPI for '{clean_m}'.",
         )
 
     if len(measures) >= 2:
+        primary_agg, _ = infer_analyst_aggregation(measures[0].name)
         _add_candidate(
             candidates,
             seen,
             visual=VisualSpec(
                 visual_id="rec_multi_row_card",
-                title="Executive KPI Summary",
+                title="Key Metrics Snapshot",
                 chart_type="multi_row_card",
                 query_id=query_id,
                 y_columns=[m.name for m in measures[:5]],
-                aggregation="sum",
+                aggregation=primary_agg,
                 size="sm",
                 layout_width="half",
             ),
             score=85,
             category="kpi",
-            reason="Compact multi-row summary across multiple numeric measures.",
+            reason="Compact multi-metric executive summary.",
         )
 
     if measures:
+        g_agg, g_prefix = infer_analyst_aggregation(measures[0].name)
+        clean_g = format_business_title(measures[0].name)
         _add_candidate(
             candidates,
             seen,
             visual=VisualSpec(
                 visual_id=f"rec_gauge_{measures[0].name}",
-                title=f"{measures[0].name.replace('_', ' ').title()} Gauge",
+                title=f"{g_prefix} {clean_g} Gauge",
                 chart_type="gauge",
                 query_id=query_id,
                 y_columns=[measures[0].name],
-                aggregation="sum",
+                aggregation=g_agg,
                 size="sm",
                 layout_width="third",
             ),
             score=77,
             category="kpi",
-            reason=f"Goal-tracking gauge for primary metric '{measures[0].name}'.",
+            reason=f"Target-tracking gauge for '{clean_g}'.",
         )
 
     # 2. Measure + Date -> Line, Area, Column, Combo, Calendar Heatmap
@@ -302,17 +380,20 @@ def recommend_charts(
             uniq = cat.unique_count or 0
             drill = [c.name for c in low_cats[:2]] if len(low_cats) >= 2 else []
 
+            b_agg, b_prefix = infer_analyst_aggregation(m.name)
+            clean_m = format_business_title(m.name)
+            clean_c = format_business_title(cat.name)
             _add_candidate(
                 candidates,
                 seen,
                 visual=VisualSpec(
                     visual_id=f"rec_bar_{cat.name}_{m.name}",
-                    title=f"{m.name.replace('_', ' ').title()} by {cat.name.title()}",
+                    title=f"{b_prefix} {clean_m} by {clean_c}",
                     chart_type="bar",
                     query_id=query_id,
                     x_column=cat.name,
                     y_columns=[m.name],
-                    aggregation="sum",
+                    aggregation=b_agg,
                     sort="desc",
                     size="md",
                     layout_width="half",
@@ -320,7 +401,7 @@ def recommend_charts(
                 ),
                 score=91 - c_idx * 5,
                 category="breakdown",
-                reason=f"Category breakdown of '{m.name}' across {uniq} '{cat.name}' values.",
+                reason=f"Category breakdown of '{clean_m}' across {uniq} '{clean_c}' values.",
             )
 
             if _is_non_negative(m):
@@ -832,25 +913,27 @@ def recommend_charts(
             reason=f"Multi-dimensional radar profile across '{radar_cat.name}'.",
         )
 
-    # 11. Detail Table (excluding useless wide text columns if possible)
-    table_cols = [c.name for c in profile.columns[:8]]
+    # 11. Optional Raw Data Table (low priority so it is never auto-added over analyst visuals)
+    table_cols = [c.name for c in profile.columns if not is_index_or_code_column(c.name)][:8]
+    if not table_cols:
+        table_cols = [c.name for c in profile.columns[:8]]
     if table_cols:
         _add_candidate(
             candidates,
             seen,
             visual=VisualSpec(
                 visual_id="rec_detail_table",
-                title="Detailed Records Table",
+                title=f"{format_business_title(profile.dataset_name)} Data Snapshot",
                 chart_type="table",
                 query_id=query_id,
                 y_columns=table_cols,
-                top_n=50,
+                top_n=25,
                 size="full",
                 layout_width="full",
             ),
-            score=87,
+            score=42,
             category="table",
-            reason="Raw/cleaned record inspection table.",
+            reason="Optional snapshot table (disabled by default in executive A4 dashboards).",
         )
 
     # Sort descending by score (deterministic tie-break) and mark top 12 selected

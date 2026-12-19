@@ -373,36 +373,66 @@ def _build_demo_understanding_payload(user_prompt: str) -> dict[str, Any]:
 
     date_cols = [c["name"] for c in columns if c.get("semantic") == "date"]
     dim_cols = [c["name"] for c in columns if c.get("semantic") == "category"]
-    measure_cols = [c["name"] for c in columns if c.get("semantic") == "measure"]
+    id_cols = [c["name"] for c in columns if c.get("semantic") == "id"]
+    raw_measures = [c["name"] for c in columns if c.get("semantic") == "measure"]
+    measure_cols = [
+        c
+        for c in raw_measures
+        if c.lower() not in {"id", "idx", "index", "column_0", "rowid", "row_id"}
+        and not c.lower().endswith("_id")
+        and not c.lower().startswith("unnamed")
+    ] or raw_measures
 
-    descriptions = [
-        {
-            "column_name": c["name"],
-            "description": (
+    descriptions = []
+    for c in columns:
+        if "name" not in c:
+            continue
+        cname = str(c["name"])
+        if cname.lower() == "column_0" or cname.lower().startswith("unnamed"):
+            desc = f"Auto-generated row index column ({c.get('dtype', 'int64')})."
+        else:
+            desc = (
                 f"{str(c.get('semantic', 'field')).capitalize()} column "
                 f"({c.get('dtype', 'unknown')})."
-            ),
-        }
-        for c in columns
-        if "name" in c
-    ]
+            )
+        descriptions.append({"column_name": cname, "description": desc})
 
+    avg_tokens = ("price", "mrp", "rate", "rating", "score", "discount", "pct", "salary", "age")
     kpis: list[dict[str, Any]] = []
-    for col_name in measure_cols[:2]:
+    for col_name in measure_cols[:3]:
+        clean = col_name.replace("_", " ").title()
+        is_avg = any(tok in col_name.lower() for tok in avg_tokens)
         kpis.append(
             {
-                "name": f"total_{col_name}",
-                "formula": f"Sum of {col_name} across all records",
+                "name": f"Average {clean}" if is_avg else f"Total {clean}",
+                "formula": (
+                    f"Average of {col_name} across records"
+                    if is_avg
+                    else f"Sum of {col_name} across all records"
+                ),
                 "required_columns": [col_name],
                 "grain": "overall and by dimension",
-                "description": f"Aggregate {col_name} metric.",
+                "description": f"{'Mean' if is_avg else 'Cumulative'} {clean} performance metric.",
+                "approved": True,
+            }
+        )
+    if not kpis and id_cols:
+        id_name = id_cols[0]
+        clean_id = id_name.replace("_", " ").title()
+        kpis.append(
+            {
+                "name": f"Unique {clean_id} Count",
+                "formula": f"Count distinct {id_name}",
+                "required_columns": [id_name],
+                "grain": "overall",
+                "description": f"Total unique {clean_id} records.",
                 "approved": True,
             }
         )
     if not kpis:
         kpis.append(
             {
-                "name": "record_count",
+                "name": "Total Records",
                 "formula": "Count of total records",
                 "required_columns": [columns[0]["name"]] if columns else [],
                 "grain": "overall",
@@ -1262,12 +1292,19 @@ def _build_demo_report_payload(user_prompt: str) -> dict[str, Any]:
     dtypes: dict[str, str] = dict(meta.get("dtypes", {}))
     cards: dict[str, int] = dict(meta.get("cardinality", {}))
 
-    num_cols = [
+    raw_num_cols = [
         c
         for c in cols
         if any(t in dtypes.get(c, "").lower() for t in ("int", "float", "double", "decimal"))
         and "bool" not in dtypes.get(c, "").lower()
     ]
+    num_cols = [
+        c
+        for c in raw_num_cols
+        if c.lower() not in {"id", "idx", "index", "column_0", "rowid", "row_id"}
+        and not c.lower().endswith("_id")
+        and not c.lower().startswith("unnamed")
+    ] or raw_num_cols
     date_cols = [
         c
         for c in cols
@@ -1275,48 +1312,58 @@ def _build_demo_report_payload(user_prompt: str) -> dict[str, Any]:
         or ("date" in c.lower() or "month" in c.lower())
     ]
     cat_cols = [
-        c for c in cols if c not in num_cols and c not in date_cols and cards.get(c, 0) <= 20
+        c for c in cols if c not in raw_num_cols and c not in date_cols and cards.get(c, 0) <= 20
     ]
 
+    avg_tokens = ("price", "mrp", "rate", "rating", "score", "discount", "pct", "salary", "age")
+    primary_num = num_cols[0] if num_cols else None
+    p_agg = (
+        "avg" if primary_num and any(tok in primary_num.lower() for tok in avg_tokens) else "sum"
+    )
+    p_prefix = "Average" if p_agg == "avg" else "Total"
+
     visuals: list[dict[str, Any]] = []
-    if num_cols:
+    if primary_num:
         visuals.append(
             {
                 "visual_id": "kpi_1",
-                "title": f"Total {num_cols[0].replace('_', ' ').title()}",
+                "title": f"{p_prefix} {primary_num.replace('_', ' ').title()}",
                 "chart_type": "card",
                 "query_id": qid,
-                "y_columns": [num_cols[0]],
-                "aggregation": "sum",
+                "y_columns": [primary_num],
+                "aggregation": p_agg,
                 "size": "sm",
                 "layout_width": "third",
             }
         )
-    if date_cols and num_cols:
+    if date_cols and primary_num:
         visuals.append(
             {
                 "visual_id": "trend_1",
-                "title": f"{num_cols[0].replace('_', ' ').title()} Over Time",
+                "title": f"{p_prefix} {primary_num.replace('_', ' ').title()} Over Time",
                 "chart_type": "line",
                 "query_id": qid,
                 "x_column": date_cols[0],
-                "y_columns": [num_cols[0]],
-                "aggregation": "sum",
+                "y_columns": [primary_num],
+                "aggregation": p_agg,
                 "sort": "asc",
                 "size": "full",
                 "layout_width": "full",
             }
         )
-    if cat_cols and num_cols:
+    if cat_cols and primary_num:
         visuals.append(
             {
                 "visual_id": "bar_1",
-                "title": f"{num_cols[0].replace('_', ' ').title()} by {cat_cols[0].title()}",
+                "title": (
+                    f"{p_prefix} {primary_num.replace('_', ' ').title()} by "
+                    f"{cat_cols[0].replace('_', ' ').title()}"
+                ),
                 "chart_type": "bar",
                 "query_id": qid,
                 "x_column": cat_cols[0],
-                "y_columns": [num_cols[0]],
-                "aggregation": "sum",
+                "y_columns": [primary_num],
+                "aggregation": p_agg,
                 "sort": "desc",
                 "top_n": 10,
                 "size": "md",
@@ -1324,14 +1371,15 @@ def _build_demo_report_payload(user_prompt: str) -> dict[str, Any]:
                 "interactions": {"cross_filter": True, "drill_path": []},
             }
         )
+    summary_cols = [c for c in cols if c.lower() != "column_0"][:8] or cols[:8]
     visuals.append(
         {
             "visual_id": "table_1",
-            "title": "Detail Table",
+            "title": f"{qid.replace('_', ' ').title()} Summary Snapshot",
             "chart_type": "table",
             "query_id": qid,
-            "y_columns": cols[:8],
-            "top_n": 50,
+            "y_columns": summary_cols,
+            "top_n": 25,
             "size": "full",
             "layout_width": "full",
         }
