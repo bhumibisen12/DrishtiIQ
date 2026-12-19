@@ -2910,8 +2910,13 @@ def render_export_page() -> None:
 # ==============================================================================
 
 
+_LOGO_PATH = Path(__file__).resolve().parents[3] / "assets" / "drishtiiq_logo.png"
+
+
 def _render_sidebar_controls() -> None:
     """Render shared demo-mode controls and active dataset status in sidebar."""
+    if _LOGO_PATH.is_file() and not hasattr(st, "logo"):
+        st.sidebar.image(str(_LOGO_PATH), width="stretch")
     st.sidebar.divider()
     st.sidebar.subheader("Workspace & Mode")
     demo_enabled = st.sidebar.toggle(
@@ -2942,10 +2947,12 @@ def main() -> None:
     configure_logging(get_settings().log_level)
     st.set_page_config(
         page_title="DrishtiIQ Analytics",
-        page_icon="📊",
+        page_icon=str(_LOGO_PATH) if _LOGO_PATH.is_file() else "📊",
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    if _LOGO_PATH.is_file() and hasattr(st, "logo"):
+        st.logo(str(_LOGO_PATH), size="large")
     init_session_state()
 
     pages = [

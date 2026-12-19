@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import html
 import io
@@ -39,6 +40,21 @@ from drishtiiq.report.renderer import (
 from drishtiiq.report.themes import get_dashboard_theme
 
 logger = get_logger(__name__)
+
+
+_BRAND_LOGO_PATH = Path(__file__).resolve().parents[3] / "assets" / "drishtiiq_logo.png"
+
+
+def _brand_logo_html() -> str:
+    """Return an inline base64 brand logo badge for offline HTML/PDF report headers."""
+    if not _BRAND_LOGO_PATH.is_file():
+        return ""
+    encoded = base64.b64encode(_BRAND_LOGO_PATH.read_bytes()).decode("ascii")
+    return (
+        '<div class="brand-logo-wrap">'
+        f'<img class="brand-logo" src="data:image/png;base64,{encoded}" alt="DrishtiIQ" />'
+        "</div>"
+    )
 
 
 class PDFRendererError(RuntimeError):
@@ -445,6 +461,7 @@ def export_html_report(
     )
     safe_link = sanitize_dataset_link(snapshot.dataset_link) or f"{snapshot.dataset_name}.csv"
     link_label = snapshot.dataset_link_label or f"Open Dataset ({snapshot.dataset_name})"
+    brand_logo_html = _brand_logo_html()
 
     filter_bar_html = ""
     if snapshot.filter_chips:
@@ -545,6 +562,7 @@ def export_html_report(
             '<div class="bento-shell-16x9">'
             '<aside class="bento-left-rail">'
             '<header class="report-header">'
+            f"{brand_logo_html}"
             f"<h1>{html.escape(report_heading)}</h1>"
             f'<p class="dataset-description">{html.escape(dataset_desc)}</p>'
             f'<a class="dataset-link" href="{html.escape(safe_link)}" target="_blank"'
@@ -685,6 +703,17 @@ def export_html_report(
       letter-spacing: {heading_spacing};
       color: {theme.text_color};
       line-height: 1.2;
+    }}
+    .brand-logo-wrap {{
+      margin-bottom: {"4px" if for_pdf else "6px"};
+    }}
+    .brand-logo {{
+      display: block;
+      height: {"22px" if for_pdf else "28px"};
+      width: auto;
+      background: #FFFFFF;
+      padding: 2px 6px;
+      border-radius: 4px;
     }}
     .dataset-link {{
       display: inline-flex;
@@ -971,6 +1000,7 @@ def export_html_report(
         body_shell
         if is_a4_single
         else f'''<header class="report-header">
+      {brand_logo_html}
       <div class="header-top">
         <h1>{html.escape(report_heading)}</h1>
         <a class="dataset-link" href="{link_attr}" target="_blank"

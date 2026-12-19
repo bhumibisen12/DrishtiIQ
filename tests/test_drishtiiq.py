@@ -1731,6 +1731,7 @@ def test_end_to_end_pdf_export_browser(tmp_path: Path) -> None:
     ingestion = ingest_file(
         FIXTURES_DIR / "messy_sales.csv",
         dataset_id="messy_sales_pdf_e2e",
+        raw_root=tmp_path / "raw",
     )
     analytics_df = pd.read_parquet(ingestion.tables["data"])
     report_spec = design_report(

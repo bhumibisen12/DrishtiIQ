@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/drishtiiq_logo.png" alt="DrishtiIQ Logo" width="320" />
+</p>
+
 # DrishtiIQ
 
 [![CI](https://github.com/bhumibisen12/DrishtiIQ/actions/workflows/ci.yml/badge.svg)](https://github.com/bhumibisen12/DrishtiIQ/actions/workflows/ci.yml)
