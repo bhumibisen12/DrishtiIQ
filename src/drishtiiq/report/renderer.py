@@ -949,22 +949,30 @@ def render_visual(
     custom_palette: Sequence[str] | None = None,
     density: str = "comfortable",
     highlight_values: Sequence[str] | None = None,
+    height_override: int | None = None,
 ) -> go.Figure:
     """Convert a single validated `VisualSpec` and DataFrame into a themed Plotly `Figure`."""
     if df.empty and visual.chart_type not in {"card", "kpi_card"}:
-        return _render_empty_figure(
+        fig = _render_empty_figure(
             visual,
             theme_id=theme_id,
             font_family=font_family,
             density=density,
         )
+        if height_override is not None:
+            fig.update_layout(height=max(120, int(height_override)))
+        return fig
 
     theme = get_dashboard_theme(theme_id)
     effective_palette = list(custom_palette) if custom_palette else list(theme.color_palette)
     effective_font = font_family or theme.font_family
     ctype = visual.chart_type
     row_px = 72 if density == "compact" else 90
-    pixel_height = max(210, min(680, visual.position.height * row_px))
+    pixel_height = (
+        max(120, int(height_override))
+        if height_override is not None
+        else max(210, min(680, visual.position.height * row_px))
+    )
 
     if ctype in {"card", "kpi_card"}:
         fig = _render_card(visual, df)
@@ -1271,6 +1279,41 @@ def render_visual(
             fig.update_yaxes(showgrid=show_g, gridcolor=g_col)
         _apply_cross_highlight(fig, highlight_values)
     return fig
+
+
+def partition_bento_visuals(
+    visuals: Sequence[VisualSpec],
+) -> tuple[list[VisualSpec], list[VisualSpec]]:
+    """Split visuals into `(left_rail_visuals, main_grid_visuals)` for the 16:9 Bento canvas."""
+    ordered = list(visuals)
+    if len(ordered) < 7:
+        return [], ordered
+
+    left_rail: list[VisualSpec] = []
+    main_grid: list[VisualSpec] = []
+
+    kpi_cards = [v for v in ordered if v.chart_type in {"card", "kpi_card"}]
+    gauges = [v for v in ordered if v.chart_type == "gauge"]
+
+    if gauges:
+        left_rail.append(gauges[0])
+    for extra_kpi in kpi_cards[3:]:
+        if len(left_rail) < 2:
+            left_rail.append(extra_kpi)
+
+    left_ids = {v.visual_id for v in left_rail}
+    for vis in ordered:
+        if vis.visual_id not in left_ids:
+            main_grid.append(vis)
+
+    # If the main grid still has more than 5 non-KPI charts, dock up to 2 compactly on the left rail
+    main_non_kpis = [v for v in main_grid if v.chart_type not in {"card", "kpi_card"}]
+    while len(main_non_kpis) > 5 and len(left_rail) < 2:
+        candidate = main_non_kpis.pop(-1)
+        left_rail.append(candidate)
+        main_grid = [v for v in main_grid if v.visual_id != candidate.visual_id]
+
+    return left_rail, main_grid
 
 
 def render_snapshot(

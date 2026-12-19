@@ -6,7 +6,7 @@ import hashlib
 from collections import defaultdict
 from datetime import date
 from html import escape as html_escape
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -41,6 +41,7 @@ from drishtiiq.report import (
     get_dashboard_theme,
     list_saved_dashboards,
     load_dashboard_spec,
+    partition_bento_visuals,
     prepare_visual_data,
     recommend_charts,
     render_visual,
@@ -118,10 +119,18 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
             font-family: {effective_font};
         }}
         .stApp .block-container {{
-            max-width: 1320px;
+            max-width: 1660px;
             margin: 0 auto;
-            padding-top: 0.9rem;
+            padding-top: 0.75rem;
             padding-bottom: 1.5rem;
+        }}
+        .bento-16x9-anchor + div[data-testid="stHorizontalBlock"] {{
+            width: 100%;
+            max-width: 1600px;
+            min-height: 900px;
+            aspect-ratio: 16 / 9;
+            margin: 0 auto;
+            box-sizing: border-box;
         }}
         .stApp h1, .stApp h2, .stApp h3 {{
             color: {theme.text_color};
@@ -141,8 +150,8 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
             border-left: 5px solid {theme.accent_color};
             border-radius: {theme.border_radius};
             box-shadow: {theme.shadow};
-            padding: 12px 18px;
-            margin-bottom: 0.65rem;
+            padding: 12px 14px;
+            margin-bottom: 0.45rem;
         }}
         .bento-hero-title {{
             font-size: {title_size}px;
@@ -534,6 +543,8 @@ def _render_global_slicers(
     df: pd.DataFrame,
     global_filters: list[GlobalFilterSpec],
     filter_state: FilterState,
+    *,
+    vertical: bool = False,
 ) -> FilterState:
     """Render global slicers (date/category/numeric slicers and search)."""
     if st.session_state.pop("_pending_slicer_sync", False):
@@ -559,111 +570,114 @@ def _render_global_slicers(
         and df[c].nunique(dropna=True) > 1
     ][:2]
 
-    with st.expander("Global Slicers & Search", expanded=True):
-        s_col, _ = st.columns([2, 2])
-        search_val = s_col.text_input(
+    def _render_slicer_controls(container: Any, target_cols: list[Any] | None) -> None:
+        search_target = container if target_cols is None else st.columns([2, 2])[0]
+        search_val = search_target.text_input(
             "Search across records",
             value=updated.search_query,
-            placeholder="Type keyword (e.g. North, Software)...",
+            placeholder="Type keyword...",
             key="dash_global_search",
         )
         updated.search_query = search_val
 
-        widget_count = len(active_filters) + len(numeric_cols)
-        if widget_count > 0:
-            cols = st.columns(min(4, widget_count))
-            w_idx = 0
-
-            for flt in active_filters:
-                target_col = cols[w_idx % len(cols)]
-                w_idx += 1
-                label = flt.label or flt.column
-                if flt.filter_type == "date_range":
-                    parsed = pd.to_datetime(df[flt.column], errors="coerce").dropna()
-                    if not parsed.empty:
-                        min_d: date = parsed.min().date()
-                        max_d: date = parsed.max().date()
-                        curr = updated.date_ranges.get(flt.column)
-                        default_rng = (
-                            (date.fromisoformat(curr[0]), date.fromisoformat(curr[1]))
-                            if curr
-                            else (min_d, max_d)
-                        )
-                        slider_min = min(min_d, default_rng[0])
-                        slider_max = max(max_d, default_rng[1])
-                        if slider_min < slider_max:
-                            picked = target_col.slider(
-                                f"{label} (range)",
-                                min_value=slider_min,
-                                max_value=slider_max,
-                                value=default_rng,
-                                key=f"slicer_date_{flt.column}",
-                            )
-                            if picked != (min_d, max_d) and picked != (slider_min, slider_max):
-                                updated.date_ranges[flt.column] = (
-                                    picked[0].isoformat(),
-                                    picked[1].isoformat(),
-                                )
-                            else:
-                                updated.date_ranges.pop(flt.column, None)
-                elif flt.filter_type == "select":
-                    options = sorted(df[flt.column].dropna().astype(str).unique().tolist())
-                    curr_sel = updated.categories.get(flt.column, [])
-                    select_opts = ["All", *options]
-                    curr_choice = curr_sel[0] if curr_sel and curr_sel[0] in options else "All"
-                    chosen_one = target_col.selectbox(
-                        label,
-                        options=select_opts,
-                        index=select_opts.index(curr_choice),
-                        key=f"slicer_sel_{flt.column}",
+        w_idx = 0
+        for flt in active_filters:
+            target = container if target_cols is None else target_cols[w_idx % len(target_cols)]
+            w_idx += 1
+            label = flt.label or flt.column
+            if flt.filter_type == "date_range":
+                parsed = pd.to_datetime(df[flt.column], errors="coerce").dropna()
+                if not parsed.empty:
+                    min_d: date = parsed.min().date()
+                    max_d: date = parsed.max().date()
+                    curr = updated.date_ranges.get(flt.column)
+                    default_rng = (
+                        (date.fromisoformat(curr[0]), date.fromisoformat(curr[1]))
+                        if curr
+                        else (min_d, max_d)
                     )
-                    if chosen_one != "All":
-                        updated.categories[flt.column] = [chosen_one]
-                    else:
-                        updated.categories.pop(flt.column, None)
-                else:
-                    options = sorted(df[flt.column].dropna().astype(str).unique().tolist())
-                    curr_sel = updated.categories.get(flt.column, [])
-                    chosen = target_col.multiselect(
-                        label,
-                        options=options,
-                        default=[v for v in curr_sel if v in options],
-                        key=f"slicer_cat_{flt.column}",
-                    )
-                    if chosen and len(chosen) < len(options):
-                        updated.categories[flt.column] = chosen
-                    else:
-                        updated.categories.pop(flt.column, None)
-
-            for num_col in numeric_cols:
-                target_col = cols[w_idx % len(cols)]
-                w_idx += 1
-                nums = pd.to_numeric(df[num_col], errors="coerce").dropna()
-                if not nums.empty:
-                    lo_bound = float(nums.min())
-                    hi_bound = float(nums.max())
-                    curr_num = updated.numeric_ranges.get(num_col, (lo_bound, hi_bound))
-                    slider_lo = min(lo_bound, float(curr_num[0]))
-                    slider_hi = max(hi_bound, float(curr_num[1]))
-                    if slider_lo < slider_hi:
-                        clamped = (float(curr_num[0]), float(curr_num[1]))
-                        picked_num = target_col.slider(
-                            f"{num_col} range",
-                            min_value=slider_lo,
-                            max_value=slider_hi,
-                            value=clamped,
-                            key=f"slicer_num_{num_col}",
+                    slider_min = min(min_d, default_rng[0])
+                    slider_max = max(max_d, default_rng[1])
+                    if slider_min < slider_max:
+                        picked = target.slider(
+                            f"{label} (range)",
+                            min_value=slider_min,
+                            max_value=slider_max,
+                            value=default_rng,
+                            key=f"slicer_date_{flt.column}",
                         )
-                        if picked_num != (lo_bound, hi_bound) and picked_num != (
-                            slider_lo,
-                            slider_hi,
-                        ):
-                            updated.numeric_ranges[num_col] = (
-                                float(picked_num[0]),
-                                float(picked_num[1]),
+                        if picked != (min_d, max_d) and picked != (slider_min, slider_max):
+                            updated.date_ranges[flt.column] = (
+                                picked[0].isoformat(),
+                                picked[1].isoformat(),
                             )
                         else:
-                            updated.numeric_ranges.pop(num_col, None)
+                            updated.date_ranges.pop(flt.column, None)
+            elif flt.filter_type == "select":
+                options = sorted(df[flt.column].dropna().astype(str).unique().tolist())
+                curr_sel = updated.categories.get(flt.column, [])
+                select_opts = ["All", *options]
+                curr_choice = curr_sel[0] if curr_sel and curr_sel[0] in options else "All"
+                chosen_one = target.selectbox(
+                    label,
+                    options=select_opts,
+                    index=select_opts.index(curr_choice),
+                    key=f"slicer_sel_{flt.column}",
+                )
+                if chosen_one != "All":
+                    updated.categories[flt.column] = [chosen_one]
+                else:
+                    updated.categories.pop(flt.column, None)
+            else:
+                options = sorted(df[flt.column].dropna().astype(str).unique().tolist())
+                curr_sel = updated.categories.get(flt.column, [])
+                chosen = target.multiselect(
+                    label,
+                    options=options,
+                    default=[v for v in curr_sel if v in options],
+                    key=f"slicer_cat_{flt.column}",
+                )
+                if chosen and len(chosen) < len(options):
+                    updated.categories[flt.column] = chosen
+                else:
+                    updated.categories.pop(flt.column, None)
+
+        for num_col in numeric_cols:
+            target = container if target_cols is None else target_cols[w_idx % len(target_cols)]
+            w_idx += 1
+            nums = pd.to_numeric(df[num_col], errors="coerce").dropna()
+            if not nums.empty:
+                lo_bound = float(nums.min())
+                hi_bound = float(nums.max())
+                curr_num = updated.numeric_ranges.get(num_col, (lo_bound, hi_bound))
+                slider_lo = min(lo_bound, float(curr_num[0]))
+                slider_hi = max(hi_bound, float(curr_num[1]))
+                if slider_lo < slider_hi:
+                    clamped = (float(curr_num[0]), float(curr_num[1]))
+                    picked_num = target.slider(
+                        f"{num_col} range",
+                        min_value=slider_lo,
+                        max_value=slider_hi,
+                        value=clamped,
+                        key=f"slicer_num_{num_col}",
+                    )
+                    if picked_num != (lo_bound, hi_bound) and picked_num != (slider_lo, slider_hi):
+                        updated.numeric_ranges[num_col] = (
+                            float(picked_num[0]),
+                            float(picked_num[1]),
+                        )
+                    else:
+                        updated.numeric_ranges.pop(num_col, None)
+
+    if vertical:
+        with st.container(border=True):
+            st.caption("Filters & Slicers")
+            _render_slicer_controls(st, None)
+    else:
+        with st.expander("Global Slicers & Search", expanded=True):
+            widget_count = len(active_filters) + len(numeric_cols)
+            cols = st.columns(min(4, widget_count)) if widget_count > 0 else []
+            _render_slicer_controls(st, cols or None)
 
     return updated
 
@@ -744,7 +758,7 @@ def _generate_or_refresh_dashboard(df: pd.DataFrame, dataset_name: str) -> None:
     user_goal = st.session_state.get("user_goal", "Executive analytics overview")
     profile = st.session_state.get("profile")
     current = get_dashboard_spec()
-    theme_id = current.theme_id if current else "dark_mode"
+    theme_id = current.theme_id if current else "powerbi_classic"
     template_id = current.template_id if current else "executive_summary"
 
     with st.spinner("Designing A4 Executive Dashboard..."):
@@ -1134,21 +1148,12 @@ def render_dashboard_page() -> None:
     }
     spec = _render_appearance_sidebar(spec, profile, base_query_data)
     _apply_theme_css(spec)
-    sub_text = html_escape(spec.subtitle) if spec.subtitle else ""
-    st.markdown(
-        f'<div class="bento-hero">'
-        f'<div class="bento-hero-title">{html_escape(spec.title)}</div>'
-        f'<div class="bento-hero-sub">{sub_text}</div>'
-        f"</div>",
-        unsafe_allow_html=True,
-    )
-
     spec = _render_toolbar(spec, df, profile.dataset_name)
     if st.session_state.get("report_used_fallback"):
         st.info("Using deterministic fallback DashboardSpec to guarantee field and chart validity.")
 
     if st.session_state.get("copilot_open", True):
-        dash_col, copilot_col = st.columns([3.0, 1.35], gap="medium")
+        dash_col, copilot_col = st.columns([3.4, 1.15], gap="small")
         with dash_col:
             _render_dashboard_canvas(spec, df)
         with copilot_col:
@@ -1157,9 +1162,124 @@ def render_dashboard_page() -> None:
         _render_dashboard_canvas(spec, df)
 
 
+def _render_single_visual_tile(
+    spec: DashboardSpec,
+    vis: VisualSpec,
+    *,
+    df: pd.DataFrame,
+    query_data_map: dict[str, pd.DataFrame],
+    current_filter_state: FilterState,
+    drill_levels: dict[str, int],
+    primary_date_col: str | None,
+    spec_digest: str,
+    filters_digest: str,
+    duckdb_path_str: str | None,
+    audit_db_path_str: str | None,
+    analytics_table: str | None,
+    cols_tuple: tuple[str, ...],
+    state_json: str,
+    expanded_id: str | None,
+    height_override: int | None = None,
+) -> None:
+    """Render one KPI metric or bordered Plotly visual card from `DashboardSpec`."""
+    base_df = query_data_map.get(vis.query_id)
+    if base_df is None or vis.query_id in {"main", "default"}:
+        scoped_df = _cached_filtered_dataframe(
+            spec_digest,
+            filters_digest,
+            vis.visual_id,
+            duckdb_path_str,
+            audit_db_path_str,
+            analytics_table,
+            cols_tuple,
+            state_json,
+            df,
+        )
+    else:
+        scoped_df = apply_filter_state(
+            base_df,
+            current_filter_state,
+            exclude_source_visual_id=vis.visual_id,
+        )
+
+    if vis.chart_type in {"card", "kpi_card"}:
+        val, _, delta_pct = compute_kpi_period_delta(scoped_df, vis, date_col=primary_date_col)
+        formatted = format_kpi_value(val)
+        delta_str = format_kpi_delta(delta_pct)
+        st.metric(vis.title, formatted, delta=delta_str)
+        return
+
+    with st.container(border=True):
+        effective_vis = apply_drill_to_visual(vis, scoped_df.columns, drill_levels)
+        active_highlight = (
+            current_filter_state.cross_filters[vis.visual_id][1]
+            if vis.visual_id in current_filter_state.cross_filters
+            else None
+        )
+        fig = render_visual(
+            effective_vis,
+            scoped_df,
+            theme_id=spec.theme_id,
+            font_family=spec.font_family,
+            custom_palette=spec.custom_palette,
+            density=spec.density,
+            highlight_values=active_highlight,
+            height_override=height_override,
+        )
+        plotly_cfg = {
+            "displayModeBar": True,
+            "scrollZoom": True,
+            "toImageButtonOptions": {"format": "png", "filename": vis.visual_id},
+        }
+
+        if vis.chart_type in {"table", "matrix", "multi_row_card", "gauge"}:
+            st.plotly_chart(fig, width="stretch", config=plotly_cfg)
+        else:
+            last_plot_sel: dict[str, list[str]] = st.session_state.setdefault(
+                "dashboard_last_plot_sel", {}
+            )
+            plot_gens: dict[str, int] = st.session_state.get("dashboard_plot_gen", {})
+            gen = plot_gens.get(vis.visual_id, 0)
+            sel_event = st.plotly_chart(
+                fig,
+                width="stretch",
+                key=f"plot_{vis.visual_id}_{gen}",
+                on_select="rerun",
+                selection_mode=("points", "box", "lasso"),
+                config=plotly_cfg,
+            )
+            selected_vals = extract_selection_values(sel_event, effective_vis)
+            target_col = effective_vis.x_column or effective_vis.color_column
+            if target_col and selected_vals:
+                prev_entry = current_filter_state.cross_filters.get(vis.visual_id)
+                new_entry = (target_col, selected_vals)
+                last_plot_sel[vis.visual_id] = selected_vals
+                if prev_entry != new_entry:
+                    next_state = current_filter_state.model_copy(deep=True)
+                    next_state.cross_filters[vis.visual_id] = new_entry
+                    set_filter_state(next_state, sync_widgets=False)
+                    st.rerun()
+            elif last_plot_sel.get(vis.visual_id) and not selected_vals:
+                last_plot_sel.pop(vis.visual_id, None)
+                if vis.visual_id in current_filter_state.cross_filters:
+                    next_state = current_filter_state.model_copy(deep=True)
+                    next_state.cross_filters.pop(vis.visual_id, None)
+                    set_filter_state(next_state, sync_widgets=False)
+                    st.rerun()
+
+        _render_visual_controls(
+            spec,
+            vis,
+            effective_vis,
+            scoped_df,
+            fig,
+            analytics_table,
+            is_expanded=(expanded_id == vis.visual_id),
+        )
+
+
 def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
-    """Render pages, slicers, active chips, and all interactive Plotly visuals."""
-    # Page selector strictly from DashboardSpec.pages
+    """Render a 16:9 (1600x900) Bento dashboard strictly from `DashboardSpec`."""
     visible_visuals = list(spec.visuals)
     if len(spec.pages) > 1:
         page_titles = [p.title for p in spec.pages]
@@ -1176,15 +1296,47 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
         allowed_vids = set(spec.pages[0].visual_ids)
         visible_visuals = [v for v in spec.visuals if v.visual_id in allowed_vids]
 
-    # Global Slicers + Active-Filter Chips
+    expanded_id = st.session_state.get("dashboard_expanded_visual_id")
     current_filter_state = get_filter_state()
-    updated_filter_state = _render_global_slicers(df, spec.global_filters, current_filter_state)
-    if updated_filter_state != current_filter_state:
-        set_filter_state(updated_filter_state, sync_widgets=False)
-        current_filter_state = updated_filter_state
 
-    if _render_active_filter_chips(current_filter_state):
-        st.rerun()
+    if expanded_id:
+        expanded_vis = next((v for v in visible_visuals if v.visual_id == expanded_id), None)
+        if expanded_vis is not None:
+            visible_visuals = [
+                expanded_vis.model_copy(
+                    update={"position": VisualPosition(row=0, col=0, width=12, height=7)}
+                )
+            ]
+        updated_filter_state = _render_global_slicers(
+            df, spec.global_filters, current_filter_state, vertical=False
+        )
+        if updated_filter_state != current_filter_state:
+            set_filter_state(updated_filter_state, sync_widgets=False)
+            current_filter_state = updated_filter_state
+        left_col = None
+        main_col = st.container()
+    else:
+        st.markdown('<div class="bento-16x9-anchor"></div>', unsafe_allow_html=True)
+        left_col, main_col = st.columns([2.6, 9.4], gap="small")
+        with left_col:
+            sub_text = html_escape(spec.subtitle) if spec.subtitle else ""
+            st.markdown(
+                f'<div class="bento-hero">'
+                f'<div class="bento-hero-title">{html_escape(spec.title)}</div>'
+                f'<div class="bento-hero-sub">{sub_text}</div>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+            updated_filter_state = _render_global_slicers(
+                df, spec.global_filters, current_filter_state, vertical=True
+            )
+            if updated_filter_state != current_filter_state:
+                set_filter_state(updated_filter_state, sync_widgets=False)
+                current_filter_state = updated_filter_state
+
+    with main_col:
+        if _render_active_filter_chips(current_filter_state):
+            st.rerun()
 
     etl_result = st.session_state.get("etl_result")
     duckdb_path_str = str(etl_result.duckdb_path) if etl_result is not None else None
@@ -1225,21 +1377,6 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
         None,
     )
 
-    # Full-screen expansion mode
-    expanded_id = st.session_state.get("dashboard_expanded_visual_id")
-    if expanded_id:
-        expanded_vis = next((v for v in visible_visuals if v.visual_id == expanded_id), None)
-        if expanded_vis is not None:
-            visible_visuals = [
-                expanded_vis.model_copy(
-                    update={"position": VisualPosition(row=0, col=0, width=12, height=7)}
-                )
-            ]
-
-    rows_map: dict[int, list[VisualSpec]] = defaultdict(list)
-    for vis in visible_visuals:
-        rows_map[vis.position.row].append(vis)
-
     drill_levels: dict[str, int] = st.session_state.get("dashboard_drill_levels", {})
     profile_obj = st.session_state.get("profile")
     st.session_state["latest_report_snapshot"] = build_report_snapshot(
@@ -1251,106 +1388,46 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
         filtered_row_count=len(filtered_main_df),
     )
 
-    for row_idx in sorted(rows_map.keys()):
-        row_visuals = sorted(rows_map[row_idx], key=lambda v: v.position.col)
-        weights = [max(1, v.position.width) for v in row_visuals]
-        row_cols = st.columns(weights, gap="small")
+    tile_kwargs: dict[str, Any] = {
+        "df": df,
+        "query_data_map": query_data_map,
+        "current_filter_state": current_filter_state,
+        "drill_levels": drill_levels,
+        "primary_date_col": primary_date_col,
+        "spec_digest": spec_digest,
+        "filters_digest": filters_digest,
+        "duckdb_path_str": duckdb_path_str,
+        "audit_db_path_str": audit_db_path_str,
+        "analytics_table": analytics_table,
+        "cols_tuple": cols_tuple,
+        "state_json": state_json,
+        "expanded_id": expanded_id,
+    }
 
-        for col_widget, vis in zip(row_cols, row_visuals, strict=True):
-            base_df = query_data_map.get(vis.query_id)
-            if base_df is None or vis.query_id in {"main", "default"}:
-                scoped_df = _cached_filtered_dataframe(
-                    spec_digest,
-                    filters_digest,
-                    vis.visual_id,
-                    duckdb_path_str,
-                    audit_db_path_str,
-                    analytics_table,
-                    cols_tuple,
-                    state_json,
-                    df,
-                )
-            else:
-                scoped_df = apply_filter_state(
-                    base_df,
-                    current_filter_state,
-                    exclude_source_visual_id=vis.visual_id,
-                )
+    if expanded_id:
+        left_visuals: list[VisualSpec] = []
+        main_visuals = visible_visuals
+    else:
+        left_visuals, main_visuals = partition_bento_visuals(visible_visuals)
 
-            with col_widget:
-                if vis.chart_type in {"card", "kpi_card"}:
-                    val, _, delta_pct = compute_kpi_period_delta(
-                        scoped_df, vis, date_col=primary_date_col
-                    )
-                    formatted = format_kpi_value(val)
-                    delta_str = format_kpi_delta(delta_pct)
-                    st.metric(vis.title, formatted, delta=delta_str)
-                    continue
+    if left_col is not None and left_visuals:
+        with left_col:
+            for l_vis in left_visuals:
+                _render_single_visual_tile(spec, l_vis, height_override=200, **tile_kwargs)
 
-                with st.container(border=True):
-                    effective_vis = apply_drill_to_visual(vis, scoped_df.columns, drill_levels)
+    rows_map: dict[int, list[VisualSpec]] = defaultdict(list)
+    for vis in main_visuals:
+        rows_map[vis.position.row].append(vis)
 
-                    active_highlight = (
-                        current_filter_state.cross_filters[vis.visual_id][1]
-                        if vis.visual_id in current_filter_state.cross_filters
-                        else None
-                    )
-                    fig = render_visual(
-                        effective_vis,
-                        scoped_df,
-                        theme_id=spec.theme_id,
-                        font_family=spec.font_family,
-                        custom_palette=spec.custom_palette,
-                        density=spec.density,
-                        highlight_values=active_highlight,
-                    )
-                    plotly_cfg = {
-                        "displayModeBar": True,
-                        "scrollZoom": True,
-                        "toImageButtonOptions": {"format": "png", "filename": vis.visual_id},
-                    }
+    sorted_rows = sorted(rows_map.keys())
+    with main_col:
+        for r_order, row_idx in enumerate(sorted_rows):
+            row_visuals = sorted(rows_map[row_idx], key=lambda v: v.position.col)
+            weights = [max(1, v.position.width) for v in row_visuals]
+            row_cols = st.columns(weights, gap="small")
+            is_kpi_row = all(v.chart_type in {"card", "kpi_card"} for v in row_visuals)
+            row_h = None if (expanded_id or is_kpi_row) else (315 if r_order <= 1 else 285)
 
-                    if vis.chart_type in {"table", "matrix", "multi_row_card", "gauge"}:
-                        st.plotly_chart(fig, width="stretch", config=plotly_cfg)
-                    else:
-                        last_plot_sel: dict[str, list[str]] = st.session_state.setdefault(
-                            "dashboard_last_plot_sel", {}
-                        )
-                        plot_gens: dict[str, int] = st.session_state.get("dashboard_plot_gen", {})
-                        gen = plot_gens.get(vis.visual_id, 0)
-                        sel_event = st.plotly_chart(
-                            fig,
-                            width="stretch",
-                            key=f"plot_{vis.visual_id}_{gen}",
-                            on_select="rerun",
-                            selection_mode=("points", "box", "lasso"),
-                            config=plotly_cfg,
-                        )
-                        selected_vals = extract_selection_values(sel_event, effective_vis)
-                        target_col = effective_vis.x_column or effective_vis.color_column
-                        if target_col and selected_vals:
-                            prev_entry = current_filter_state.cross_filters.get(vis.visual_id)
-                            new_entry = (target_col, selected_vals)
-                            last_plot_sel[vis.visual_id] = selected_vals
-                            if prev_entry != new_entry:
-                                next_state = current_filter_state.model_copy(deep=True)
-                                next_state.cross_filters[vis.visual_id] = new_entry
-                                set_filter_state(next_state, sync_widgets=False)
-                                st.rerun()
-                        elif last_plot_sel.get(vis.visual_id) and not selected_vals:
-                            last_plot_sel.pop(vis.visual_id, None)
-                            if vis.visual_id in current_filter_state.cross_filters:
-                                next_state = current_filter_state.model_copy(deep=True)
-                                next_state.cross_filters.pop(vis.visual_id, None)
-                                set_filter_state(next_state, sync_widgets=False)
-                                st.rerun()
-
-                    _render_visual_controls(
-                        spec,
-                        vis,
-                        effective_vis,
-                        scoped_df,
-                        fig,
-                        analytics_table,
-                        is_expanded=(expanded_id == vis.visual_id),
-                    )
+            for col_widget, vis in zip(row_cols, row_visuals, strict=True):
+                with col_widget:
+                    _render_single_visual_tile(spec, vis, height_override=row_h, **tile_kwargs)

@@ -390,6 +390,10 @@ def test_single_page_a4_report_header_link_description_and_no_raw_tables(
     html_text = export_html_report(snapshot, rendered_pages).decode("utf-8")
 
     assert 'data-single-a4="true"' in html_text
+    assert "width: 1600px;" in html_text
+    assert "min-height: 900px;" in html_text
+    assert "aspect-ratio: 16 / 9;" in html_text
+    assert 'class="bento-shell-16x9"' in html_text
     assert "<h1>Demo Sales Analytics Report</h1>" in html_text
     assert "Regional sales revenue across channels and categories." in html_text
     assert f'href="{csv_path.resolve().as_uri()}"' in html_text
@@ -428,7 +432,7 @@ def test_single_page_a4_pdf_fits_entire_dashboard_on_one_page(tmp_path: Any) -> 
     assert pdf_bytes.startswith(b"%PDF")
     reader = PdfReader(io.BytesIO(pdf_bytes))
     assert len(reader.pages) == 1
-    page_text = reader.pages[0].extract_text() or ""
+    page_text = " ".join((reader.pages[0].extract_text() or "").split())
     assert "Demo Sales Analytics Report" in page_text
     assert "Regional sales revenue dataset for executive A4 reporting." in page_text
     assert "Open Dataset (demo_sales.csv)" in page_text

@@ -254,7 +254,7 @@ render_dashboard_page()
     spec: DashboardSpec = at.session_state["dashboard_spec"]
     assert len(spec.pages) == 1
     assert spec.density == "compact"
-    assert spec.theme_id == "dark_mode"
+    assert spec.theme_id == "powerbi_classic"
     assert all(v.chart_type != "table" for v in spec.visuals)
     assert all("column_0" not in v.y_columns for v in spec.visuals)
     assert all(v.position.height <= 3 for v in spec.visuals)
@@ -291,7 +291,7 @@ render_dashboard_page()
     assert not at.exception
 
     spec: DashboardSpec = at.session_state["dashboard_spec"]
-    assert spec.theme_id == "dark_mode"
+    assert spec.theme_id == "powerbi_classic"
     assert len(spec.visuals) >= 7
     chart_types = {v.chart_type for v in spec.visuals}
     assert "area" in chart_types
