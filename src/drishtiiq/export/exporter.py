@@ -29,6 +29,7 @@ from drishtiiq.report.renderer import (
     ReportSnapshot,
     SnapshotKPIValue,
     build_report_snapshot,
+    build_visual_description,
     format_dataset_report_heading,
     format_kpi_value,
     partition_bento_visuals,
@@ -91,6 +92,7 @@ def _coerce_legacy_html_inputs(
                     page_id=spec.pages[0].page_id if spec.pages else "page_1",
                     figure=rv.figure,
                     kpi_card=kpi_val,
+                    description=build_visual_description(rv.spec, kpi_card=kpi_val),
                 )
             )
     page = (
@@ -129,8 +131,12 @@ def _render_html_table_block(
     )
 
 
-def _render_kpi_card_html(item: RenderedSnapshotVisual, accent_color: str) -> str:
-    """Render a KPI card matching `st.metric` formatting and delta colors."""
+def _render_kpi_card_html(
+    item: RenderedSnapshotVisual,
+    accent_color: str,
+    desc_text: str,
+) -> str:
+    """Render a KPI card matching `st.metric` formatting, delta colors, and description."""
     kpi = item.kpi_card
     val_text = kpi.formatted_value if kpi is not None else "0"
     delta_html = ""
@@ -146,6 +152,7 @@ def _render_kpi_card_html(item: RenderedSnapshotVisual, accent_color: str) -> st
         f'<div class="kpi-label">{html.escape(item.spec.title)}</div>'
         f'<div class="kpi-value">{html.escape(val_text)}</div>'
         f"{delta_html}"
+        f'<div class="kpi-desc">{html.escape(desc_text)}</div>'
         "</div>"
     )
 
@@ -226,8 +233,14 @@ def _render_visual_card_html(
         else max(1, min(12, int(item.spec.position.width)))
     )
     vis_title_escaped = html.escape(item.spec.title)
+    vis_desc_text = item.description or build_visual_description(
+        item.effective_spec,
+        kpi_card=item.kpi_card,
+        data_df=item.table_df,
+        is_empty=item.is_empty,
+    )
     if item.spec.chart_type in {"card", "kpi_card"}:
-        inner_html = _render_kpi_card_html(item, accent_color)
+        inner_html = _render_kpi_card_html(item, accent_color, vis_desc_text)
         return (
             '<article class="visual-card kpi-card" '
             f'data-visual-id="{html.escape(item.spec.visual_id)}" '
@@ -272,6 +285,7 @@ def _render_visual_card_html(
         f'data-chart-type="{html.escape(item.spec.chart_type)}" '
         f'style="grid-column: span {span};">'
         f"<h3>{vis_title_escaped}</h3>"
+        f'<p class="visual-desc">{html.escape(vis_desc_text)}</p>'
         f"{inner_body}"
         "</article>"
     )
@@ -340,7 +354,7 @@ def export_html_report(
                 text_color=theme.text_color,
                 for_pdf=for_pdf,
                 single_page_a4=True,
-                target_chart_height=200,
+                target_chart_height=180,
                 plotly_embedded=plotly_embedded,
                 span_override=12,
             )
@@ -370,7 +384,7 @@ def export_html_report(
             if is_kpi_row:
                 row_target_h = 110
             elif n_chart_rows <= 2:
-                row_target_h = 315 if chart_row_idx == 0 else 285
+                row_target_h = 292 if chart_row_idx == 0 else 262
                 chart_row_idx += 1
             else:
                 row_target_h = fallback_row_h
@@ -614,11 +628,17 @@ def export_html_report(
       page-break-inside: avoid;
     }}
     .visual-card h3 {{
-      margin: 0 0 4px 0;
+      margin: 0 0 2px 0;
       font-size: {card_title_size}px;
       font-weight: {heading_weight};
       color: {theme.text_color};
       line-height: 1.2;
+    }}
+    .visual-desc {{
+      margin: 0 0 6px 0;
+      font-size: 10.5px;
+      line-height: 1.25;
+      color: {theme.text_color};
     }}
     .kpi-card {{ padding: 0; }}
     .kpi-box {{
@@ -634,6 +654,12 @@ def export_html_report(
     }}
     .kpi-value {{ font-size: {kpi_size}px; font-weight: 700; line-height: 1.1; }}
     .kpi-delta {{ margin-top: 3px; font-size: 11px; font-weight: 600; }}
+    .kpi-desc {{
+      margin-top: 4px;
+      font-size: 10px;
+      line-height: 1.25;
+      color: {theme.text_color};
+    }}
     .delta-pos {{ color: #16A34A; }}
     .delta-neg {{ color: #DC2626; }}
     .table-caption {{ font-size: 11px; opacity: 0.78; margin-bottom: 4px; }}

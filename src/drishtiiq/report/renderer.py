@@ -91,6 +91,7 @@ class RenderedSnapshotVisual:
     table_df: pd.DataFrame | None = None
     total_rows: int = 0
     is_empty: bool = False
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -182,6 +183,113 @@ def build_dataset_description(
         )
 
     return f"Executive analytical overview for the '{dataset_name}' dataset."
+
+
+def _clean_field_label(name: str | None) -> str:
+    """Format a column identifier as readable prose label."""
+    if not name:
+        return "records"
+    return str(name).replace("_", " ").strip().title()
+
+
+def build_visual_description(
+    visual: VisualSpec,
+    *,
+    kpi_card: SnapshotKPIValue | None = None,
+    data_df: pd.DataFrame | None = None,
+    is_empty: bool = False,
+) -> str:
+    """Build a concise analytical description for any KPI, chart, or summary visual."""
+    explicit = (visual.description or "").strip()
+    if explicit:
+        return explicit
+    if is_empty:
+        return "No records match the currently active filters."
+
+    ctype = visual.chart_type
+    agg_raw = (visual.aggregation or "sum").lower().strip()
+    agg_word = {
+        "sum": "Total",
+        "avg": "Average",
+        "mean": "Average",
+        "count": "Count of",
+        "count_distinct": "Distinct count of",
+        "nunique": "Distinct count of",
+        "min": "Minimum",
+        "max": "Maximum",
+    }.get(agg_raw, "Aggregated")
+    y_col = visual.y_columns[0] if visual.y_columns else None
+    y_label = _clean_field_label(y_col)
+    x_label = _clean_field_label(visual.x_column) if visual.x_column else ""
+
+    if ctype in {"card", "kpi_card"}:
+        delta_note = f" ({kpi_card.delta_display})" if kpi_card and kpi_card.delta_display else ""
+        return f"{agg_word} {y_label} across active records{delta_note}."
+
+    if ctype == "gauge":
+        return f"Tracks {agg_word.lower()} {y_label} against target performance."
+
+    if ctype == "multi_row_card":
+        if visual.x_column:
+            metrics = ", ".join(_clean_field_label(c) for c in visual.y_columns[:2])
+            return f"Ranked {x_label} performance summary across {metrics} and share."
+        return "Executive snapshot comparing key dataset metrics."
+
+    if ctype in {"table", "matrix"}:
+        return f"Summarized {x_label or y_label} breakdown across key metrics."
+
+    if ctype in {"line", "area", "stacked_area", "combo", "calendar_heatmap"}:
+        grain_note = f" ({visual.date_grain} grain)" if visual.date_grain else ""
+        if data_df is not None and not data_df.empty and y_col and y_col in data_df.columns:
+            num_s = pd.to_numeric(data_df[y_col], errors="coerce").dropna()
+            if not num_s.empty:
+                peak = format_kpi_value(float(num_s.max()))
+                return f"Tracks {y_label} over {x_label}{grain_note}; peak reaches {peak}."
+        return f"Tracks {y_label} trend over {x_label}{grain_note}."
+
+    if ctype in {
+        "bar",
+        "stacked_bar",
+        "stacked_bar_100",
+        "pie",
+        "donut",
+        "treemap",
+        "sunburst",
+        "funnel",
+        "waterfall",
+        "pareto",
+    }:
+        if (
+            data_df is not None
+            and not data_df.empty
+            and visual.x_column
+            and visual.x_column in data_df.columns
+            and y_col
+            and y_col in data_df.columns
+        ):
+            ranked = data_df.sort_values(by=y_col, ascending=False, kind="mergesort")
+            top_name = str(ranked.iloc[0][visual.x_column])
+            top_val = pd.to_numeric(ranked.iloc[0][y_col], errors="coerce")
+            if pd.notna(top_val):
+                return (
+                    f"{agg_word} {y_label} by {x_label}; "
+                    f"{top_name} leads at {format_kpi_value(float(top_val))}."
+                )
+        return f"Compares {agg_word.lower()} {y_label} across {x_label}."
+
+    if ctype in {"scatter", "bubble"}:
+        return f"Examines relationship between {x_label} and {y_label}."
+
+    if ctype in {"histogram", "box", "violin"}:
+        return f"Shows statistical distribution of {x_label or y_label}."
+
+    if ctype in {"heatmap", "correlation_heatmap"}:
+        return f"Highlights intensity and correlation patterns across {x_label or y_label}."
+
+    if ctype == "map":
+        return f"Geographic distribution of {y_label} across {x_label}."
+
+    return f"Visualizes {y_label} across {x_label or 'dataset records'}."
 
 
 def format_filter_summary(filter_state: FilterState) -> str:
@@ -1432,6 +1540,11 @@ def render_snapshot(
                         figure=fig,
                         kpi_card=kpi_val,
                         is_empty=is_empty,
+                        description=build_visual_description(
+                            effective_vis,
+                            kpi_card=kpi_val,
+                            is_empty=is_empty,
+                        ),
                     )
                 )
                 continue
@@ -1469,6 +1582,11 @@ def render_snapshot(
                     table_df=preview_df,
                     total_rows=total_rows,
                     is_empty=is_empty,
+                    description=build_visual_description(
+                        effective_vis,
+                        data_df=full_vis_df,
+                        is_empty=is_empty,
+                    ),
                 )
             )
         rendered_pages.append(RenderedSnapshotPage(page=page, visuals=page_items))

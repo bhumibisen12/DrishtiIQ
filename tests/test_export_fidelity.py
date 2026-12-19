@@ -439,6 +439,9 @@ def test_single_page_a4_pdf_fits_entire_dashboard_on_one_page(tmp_path: Any) -> 
     assert "Total Revenue" in page_text
     assert "Revenue by Region" in page_text
     assert "Revenue by Channel" in page_text
+    for item in rendered_pages[0].visuals:
+        if item.description:
+            assert item.description in page_text
 
 
 def test_exported_report_mirrors_dashboard_bento_rows_and_full_12_col_widths() -> None:
@@ -476,3 +479,13 @@ def test_exported_report_mirrors_dashboard_bento_rows_and_full_12_col_widths() -
     for row_html in row_blocks:
         spans = [int(m) for m in re.findall(r"grid-column:\s*span\s*(\d+);", row_html)]
         assert sum(spans) == 12
+
+    # Every visual card (both KPI and chart/scorecard) includes a non-empty description
+    all_visuals = [item for page in rendered_pages for item in page.visuals]
+    assert len(all_visuals) >= 7
+    for item in all_visuals:
+        assert item.description
+        assert item.description in html_text
+    assert html_text.count('class="kpi-desc"') + html_text.count('class="visual-desc"') == len(
+        all_visuals
+    )
