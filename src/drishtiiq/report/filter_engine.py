@@ -265,6 +265,15 @@ def extract_selection_values(selection_event: Any, visual: VisualSpec) -> list[s
             raw = pt.get("y") if pt.get("y") is not None else pt.get("label")
         elif visual.chart_type == "map":
             raw = pt.get("location") if pt.get("location") is not None else pt.get("hovertext")
+        elif (
+            visual.chart_type == "bar"
+            and visual.top_n is not None
+            and not visual.group_other
+            and not visual.color_column
+            and isinstance(pt.get("x"), int | float)
+            and pt.get("y") is not None
+        ):
+            raw = pt.get("y")
         else:
             raw = pt.get("x") if pt.get("x") is not None else pt.get("label")
 

@@ -2,38 +2,38 @@
   "theme_id": "dark_mode",
   "name": "Dark Mode",
   "color_palette": [
+    "#00B4D8",
+    "#48CAE4",
+    "#10B981",
+    "#0077B6",
+    "#90E0EF",
     "#38BDF8",
-    "#818CF8",
-    "#34D399",
-    "#FBBF24",
-    "#F472B6",
-    "#A78BFA",
-    "#FB7185",
+    "#F59E0B",
     "#2DD4BF",
     "#60A5FA"
   ],
-  "background": "#0F172A",
-  "card_background": "#1E293B",
+  "background": "#082433",
+  "card_background": "#0E3B50",
   "text_color": "#F8FAFC",
-  "accent_color": "#38BDF8",
-  "font_family": "Inter, sans-serif",
+  "accent_color": "#00B4D8",
+  "font_family": "Inter, Segoe UI, sans-serif",
   "font_sizes": {
-    "title": 26,
-    "subtitle": 14,
-    "card_title": 15,
-    "body": 13,
-    "kpi_value": 28
+    "title": 24,
+    "subtitle": 13,
+    "card_title": 14,
+    "body": 12,
+    "kpi_value": 26
   },
   "title_style": {
-    "font_weight": "600",
-    "letter_spacing": "0em",
+    "font_weight": "700",
+    "letter_spacing": "-0.01em",
     "text_transform": "none"
   },
-  "border_radius": "10px",
-  "shadow": "0 4px 12px rgba(0, 0, 0, 0.35)",
+  "border_radius": "8px",
+  "shadow": "0 4px 14px rgba(2, 18, 28, 0.45)",
   "gridline_style": {
     "showgrid": true,
-    "gridcolor": "#334155",
+    "gridcolor": "#1B5873",
     "griddash": "dot"
   },
   "plotly_template": "plotly_dark"

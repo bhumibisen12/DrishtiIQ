@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections import defaultdict
 from datetime import date
+from html import escape as html_escape
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -95,14 +96,18 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
     """Inject active theme CSS derived strictly from `DashboardSpec`."""
     theme = get_dashboard_theme(spec.theme_id)
     effective_font = spec.font_family or theme.font_family
-    pad_card = "8px 12px" if spec.density == "compact" else "14px 18px"
-    block_gap = "0.55rem" if spec.density == "compact" else "1rem"
+    pad_card = "8px 12px" if spec.density == "compact" else "12px 16px"
+    block_gap = "0.5rem" if spec.density == "compact" else "0.75rem"
     heading_weight = str(theme.title_style.get("font_weight", "700"))
     heading_transform = str(theme.title_style.get("text_transform", "none"))
     heading_spacing = str(theme.title_style.get("letter_spacing", "normal"))
     kpi_size = theme.font_sizes.get("kpi_value", 24)
-    title_size = theme.font_sizes.get("title", 20)
+    title_size = theme.font_sizes.get("title", 22)
     card_title_size = theme.font_sizes.get("card_title", 14)
+    is_dark = theme.plotly_template == "plotly_dark"
+    tile_border = (
+        f"1px solid {theme.accent_color}44" if is_dark else "1px solid rgba(148, 163, 184, 0.28)"
+    )
 
     st.markdown(
         f"""
@@ -113,9 +118,9 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
             font-family: {effective_font};
         }}
         .stApp .block-container {{
-            max-width: 1180px;
+            max-width: 1320px;
             margin: 0 auto;
-            padding-top: 1rem;
+            padding-top: 0.9rem;
             padding-bottom: 1.5rem;
         }}
         .stApp h1, .stApp h2, .stApp h3 {{
@@ -128,13 +133,45 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
         .stApp h1 {{
             font-size: {title_size}px;
         }}
+        .bento-hero {{
+            background: linear-gradient(
+                135deg, {theme.card_background} 0%, {theme.background} 100%
+            );
+            border: {tile_border};
+            border-left: 5px solid {theme.accent_color};
+            border-radius: {theme.border_radius};
+            box-shadow: {theme.shadow};
+            padding: 12px 18px;
+            margin-bottom: 0.65rem;
+        }}
+        .bento-hero-title {{
+            font-size: {title_size}px;
+            font-weight: {heading_weight};
+            color: {theme.text_color};
+            margin: 0 0 2px 0;
+            line-height: 1.2;
+        }}
+        .bento-hero-sub {{
+            font-size: 12px;
+            color: {theme.text_color};
+            opacity: 0.82;
+            margin: 0;
+        }}
         div[data-testid="stVerticalBlock"] {{
             gap: {block_gap};
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background-color: {theme.card_background};
+            border: {tile_border};
+            border-radius: {theme.border_radius};
+            box-shadow: {theme.shadow};
+            padding: 8px 10px;
         }}
         div[data-testid="stMetric"] {{
             background-color: {theme.card_background};
             color: {theme.text_color};
-            border-left: 4px solid {theme.accent_color};
+            border: {tile_border};
+            border-top: 3px solid {theme.accent_color};
             padding: {pad_card};
             border-radius: {theme.border_radius};
             box-shadow: {theme.shadow};
@@ -143,9 +180,11 @@ def _apply_theme_css(spec: DashboardSpec) -> None:
         div[data-testid="stMetric"] label {{
             font-size: {card_title_size}px;
             color: {theme.text_color};
+            opacity: 0.9;
         }}
         div[data-testid="stMetricValue"] {{
             font-size: {kpi_size}px;
+            font-weight: 700;
             color: {theme.text_color};
         }}
         </style>
@@ -629,19 +668,37 @@ def _render_global_slicers(
     return updated
 
 
+def _has_valid_bento_grid(visuals: list[VisualSpec]) -> bool:
+    """Return True when visuals already occupy clean non-overlapping 12-column Bento rows."""
+    if not visuals:
+        return False
+    row_spans: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for vis in visuals:
+        start = int(vis.position.col)
+        end = start + int(vis.position.width)
+        if end > 12:
+            return False
+        for prev_start, prev_end in row_spans[int(vis.position.row)]:
+            if not (end <= prev_start or start >= prev_end):
+                return False
+        row_spans[int(vis.position.row)].append((start, end))
+    return len(row_spans) >= 2 or len(visuals) <= 4
+
+
 def _enforce_a4_executive_layout(
     spec: DashboardSpec,
     df: pd.DataFrame,
     profile: DatasetProfile | None,
     query_data: dict[str, pd.DataFrame] | None = None,
 ) -> DashboardSpec:
-    """Shape auto-built dashboards into a single A4 page with no raw detailed-record tables."""
+    """Shape auto-built dashboards into a single A4 Bento page without raw detail tables."""
     kept_visuals: list[VisualSpec] = [
         vis
         for vis in spec.visuals
         if not (vis.chart_type == "table" and not vis.visual_id.startswith("custom_"))
     ]
-    if profile is not None and len(kept_visuals) < 4:
+    used_recommender_fill = False
+    if profile is not None and len(kept_visuals) < 5:
         recs = [
             r.visual
             for r in recommend_charts(profile, query_id="main")
@@ -649,14 +706,19 @@ def _enforce_a4_executive_layout(
         ]
         seen_ids = {v.visual_id for v in kept_visuals}
         for rec_vis in recs:
-            if rec_vis.visual_id not in seen_ids and len(kept_visuals) < 6:
+            if rec_vis.visual_id not in seen_ids and len(kept_visuals) < 9:
                 kept_visuals.append(rec_vis)
                 seen_ids.add(rec_vis.visual_id)
+                used_recommender_fill = True
 
-    a4_visuals = assign_grid_positions(kept_visuals)
+    if used_recommender_fill or not _has_valid_bento_grid(kept_visuals):
+        a4_visuals = assign_grid_positions(kept_visuals)
+    else:
+        a4_visuals = list(kept_visuals)
+
     compacted: list[VisualSpec] = []
     for vis in a4_visuals:
-        target_h = 2 if vis.chart_type in {"card", "kpi_card", "multi_row_card", "gauge"} else 3
+        target_h = 2 if vis.chart_type in {"card", "kpi_card"} else 3
         pos = vis.position.model_copy(update={"height": target_h})
         compacted.append(vis.model_copy(update={"position": pos}))
 
@@ -682,7 +744,7 @@ def _generate_or_refresh_dashboard(df: pd.DataFrame, dataset_name: str) -> None:
     user_goal = st.session_state.get("user_goal", "Executive analytics overview")
     profile = st.session_state.get("profile")
     current = get_dashboard_spec()
-    theme_id = current.theme_id if current else "clean_light"
+    theme_id = current.theme_id if current else "dark_mode"
     template_id = current.template_id if current else "executive_summary"
 
     with st.spinner("Designing A4 Executive Dashboard..."):
@@ -1072,12 +1134,14 @@ def render_dashboard_page() -> None:
     }
     spec = _render_appearance_sidebar(spec, profile, base_query_data)
     _apply_theme_css(spec)
-    st.title(spec.title)
-    if spec.subtitle:
-        st.caption(
-            f"{spec.subtitle} | Template: `{spec.template_id}` | Theme: `{spec.theme_id}` | "
-            f"Density: `{spec.density}`"
-        )
+    sub_text = html_escape(spec.subtitle) if spec.subtitle else ""
+    st.markdown(
+        f'<div class="bento-hero">'
+        f'<div class="bento-hero-title">{html_escape(spec.title)}</div>'
+        f'<div class="bento-hero-sub">{sub_text}</div>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
     spec = _render_toolbar(spec, df, profile.dataset_name)
     if st.session_state.get("report_used_fallback"):
@@ -1190,7 +1254,7 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
     for row_idx in sorted(rows_map.keys()):
         row_visuals = sorted(rows_map[row_idx], key=lambda v: v.position.col)
         weights = [max(1, v.position.width) for v in row_visuals]
-        row_cols = st.columns(weights)
+        row_cols = st.columns(weights, gap="small")
 
         for col_widget, vis in zip(row_cols, row_visuals, strict=True):
             base_df = query_data_map.get(vis.query_id)
@@ -1223,69 +1287,70 @@ def _render_dashboard_canvas(spec: DashboardSpec, df: pd.DataFrame) -> None:
                     st.metric(vis.title, formatted, delta=delta_str)
                     continue
 
-                effective_vis = apply_drill_to_visual(vis, scoped_df.columns, drill_levels)
+                with st.container(border=True):
+                    effective_vis = apply_drill_to_visual(vis, scoped_df.columns, drill_levels)
 
-                active_highlight = (
-                    current_filter_state.cross_filters[vis.visual_id][1]
-                    if vis.visual_id in current_filter_state.cross_filters
-                    else None
-                )
-                fig = render_visual(
-                    effective_vis,
-                    scoped_df,
-                    theme_id=spec.theme_id,
-                    font_family=spec.font_family,
-                    custom_palette=spec.custom_palette,
-                    density=spec.density,
-                    highlight_values=active_highlight,
-                )
-                plotly_cfg = {
-                    "displayModeBar": True,
-                    "scrollZoom": True,
-                    "toImageButtonOptions": {"format": "png", "filename": vis.visual_id},
-                }
-
-                if vis.chart_type in {"table", "matrix", "multi_row_card", "gauge"}:
-                    st.plotly_chart(fig, width="stretch", config=plotly_cfg)
-                else:
-                    last_plot_sel: dict[str, list[str]] = st.session_state.setdefault(
-                        "dashboard_last_plot_sel", {}
+                    active_highlight = (
+                        current_filter_state.cross_filters[vis.visual_id][1]
+                        if vis.visual_id in current_filter_state.cross_filters
+                        else None
                     )
-                    plot_gens: dict[str, int] = st.session_state.get("dashboard_plot_gen", {})
-                    gen = plot_gens.get(vis.visual_id, 0)
-                    sel_event = st.plotly_chart(
+                    fig = render_visual(
+                        effective_vis,
+                        scoped_df,
+                        theme_id=spec.theme_id,
+                        font_family=spec.font_family,
+                        custom_palette=spec.custom_palette,
+                        density=spec.density,
+                        highlight_values=active_highlight,
+                    )
+                    plotly_cfg = {
+                        "displayModeBar": True,
+                        "scrollZoom": True,
+                        "toImageButtonOptions": {"format": "png", "filename": vis.visual_id},
+                    }
+
+                    if vis.chart_type in {"table", "matrix", "multi_row_card", "gauge"}:
+                        st.plotly_chart(fig, width="stretch", config=plotly_cfg)
+                    else:
+                        last_plot_sel: dict[str, list[str]] = st.session_state.setdefault(
+                            "dashboard_last_plot_sel", {}
+                        )
+                        plot_gens: dict[str, int] = st.session_state.get("dashboard_plot_gen", {})
+                        gen = plot_gens.get(vis.visual_id, 0)
+                        sel_event = st.plotly_chart(
+                            fig,
+                            width="stretch",
+                            key=f"plot_{vis.visual_id}_{gen}",
+                            on_select="rerun",
+                            selection_mode=("points", "box", "lasso"),
+                            config=plotly_cfg,
+                        )
+                        selected_vals = extract_selection_values(sel_event, effective_vis)
+                        target_col = effective_vis.x_column or effective_vis.color_column
+                        if target_col and selected_vals:
+                            prev_entry = current_filter_state.cross_filters.get(vis.visual_id)
+                            new_entry = (target_col, selected_vals)
+                            last_plot_sel[vis.visual_id] = selected_vals
+                            if prev_entry != new_entry:
+                                next_state = current_filter_state.model_copy(deep=True)
+                                next_state.cross_filters[vis.visual_id] = new_entry
+                                set_filter_state(next_state, sync_widgets=False)
+                                st.rerun()
+                        elif last_plot_sel.get(vis.visual_id) and not selected_vals:
+                            last_plot_sel.pop(vis.visual_id, None)
+                            if vis.visual_id in current_filter_state.cross_filters:
+                                next_state = current_filter_state.model_copy(deep=True)
+                                next_state.cross_filters.pop(vis.visual_id, None)
+                                set_filter_state(next_state, sync_widgets=False)
+                                st.rerun()
+
+                    _render_visual_controls(
+                        spec,
+                        vis,
+                        effective_vis,
+                        scoped_df,
                         fig,
-                        width="stretch",
-                        key=f"plot_{vis.visual_id}_{gen}",
-                        on_select="rerun",
-                        selection_mode=("points", "box", "lasso"),
-                        config=plotly_cfg,
+                        analytics_table,
+                        is_expanded=(expanded_id == vis.visual_id),
                     )
-                    selected_vals = extract_selection_values(sel_event, effective_vis)
-                    target_col = effective_vis.x_column or effective_vis.color_column
-                    if target_col and selected_vals:
-                        prev_entry = current_filter_state.cross_filters.get(vis.visual_id)
-                        new_entry = (target_col, selected_vals)
-                        last_plot_sel[vis.visual_id] = selected_vals
-                        if prev_entry != new_entry:
-                            next_state = current_filter_state.model_copy(deep=True)
-                            next_state.cross_filters[vis.visual_id] = new_entry
-                            set_filter_state(next_state, sync_widgets=False)
-                            st.rerun()
-                    elif last_plot_sel.get(vis.visual_id) and not selected_vals:
-                        last_plot_sel.pop(vis.visual_id, None)
-                        if vis.visual_id in current_filter_state.cross_filters:
-                            next_state = current_filter_state.model_copy(deep=True)
-                            next_state.cross_filters.pop(vis.visual_id, None)
-                            set_filter_state(next_state, sync_widgets=False)
-                            st.rerun()
-
-                _render_visual_controls(
-                    spec,
-                    vis,
-                    effective_vis,
-                    scoped_df,
-                    fig,
-                    analytics_table,
-                    is_expanded=(expanded_id == vis.visual_id),
-                )

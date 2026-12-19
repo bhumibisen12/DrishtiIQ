@@ -409,9 +409,101 @@ def _render_card(visual: VisualSpec, df: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def _render_multi_row_card(visual: VisualSpec, df: pd.DataFrame, header_color: str) -> go.Figure:
-    """Render a compact multi-KPI summary card table."""
+def _hex_to_rgba(hex_color: str, alpha: float) -> str:
+    """Convert a `#RRGGBB` hex color into a translucent `rgba(r, g, b, a)` string."""
+    cleaned = hex_color.strip().lstrip("#")
+    if len(cleaned) != 6:
+        return f"rgba(0, 180, 216, {alpha})"
+    try:
+        r = int(cleaned[0:2], 16)
+        g = int(cleaned[2:4], 16)
+        b = int(cleaned[4:6], 16)
+        return f"rgba({r}, {g}, {b}, {alpha})"
+    except ValueError:
+        return f"rgba(0, 180, 216, {alpha})"
+
+
+def _render_multi_row_card(
+    visual: VisualSpec,
+    df: pd.DataFrame,
+    header_color: str,
+    *,
+    card_bg: str = "#FFFFFF",
+    text_color: str = "#1F2937",
+) -> go.Figure:
+    """Render an aggregated category performance scorecard or multi-KPI summary table."""
     agg = _resolve_agg_func(visual.aggregation)
+    is_dark_card = card_bg.lower() in {"#0e3b50", "#1e293b", "#0f172a", "#111827"} or (
+        card_bg.startswith("#") and len(card_bg) == 7 and int(card_bg[1:3], 16) < 80
+    )
+    alt_bg = "rgba(255, 255, 255, 0.05)" if is_dark_card else "#F8FAFC"
+    total_bg = _hex_to_rgba(header_color, 0.24)
+    line_col = "rgba(186, 230, 253, 0.18)" if is_dark_card else "#E2E8F0"
+
+    if visual.x_column and visual.x_column in df.columns and visual.y_columns:
+        grouped = _aggregate_for_chart(
+            df,
+            visual.model_copy(update={"top_n": visual.top_n or 7, "sort": "desc"}),
+        )
+        cat_col = visual.x_column
+        y_cols = [c for c in visual.y_columns if c in grouped.columns][:2]
+        if not grouped.empty and y_cols:
+            primary_y = y_cols[0]
+            grand_total = float(grouped[primary_y].sum())
+            headers = [cat_col.replace("_", " ").title()]
+            headers.extend(c.replace("_", " ").title() for c in y_cols)
+            headers.append("% Share")
+
+            cat_vals = [*grouped[cat_col].astype(str).tolist(), "Total"]
+            cell_cols: list[list[str]] = [cat_vals]
+            for yc in y_cols:
+                vals = [
+                    f"{float(v):,.2f}" if not float(v).is_integer() else f"{int(v):,}"
+                    for v in grouped[yc].tolist()
+                ]
+                col_total = float(grouped[yc].sum()) if agg != "mean" else float(grouped[yc].mean())
+                vals.append(
+                    f"{col_total:,.2f}" if not col_total.is_integer() else f"{int(col_total):,}"
+                )
+                cell_cols.append(vals)
+
+            shares = [
+                f"{(float(v) / grand_total * 100.0):.1f}%" if grand_total else "0.0%"
+                for v in grouped[primary_y].tolist()
+            ]
+            shares.append("100.0%" if grand_total else "0.0%")
+            cell_cols.append(shares)
+
+            n_rows = len(cat_vals)
+            row_fills = [
+                total_bg if i == n_rows - 1 else (alt_bg if i % 2 == 1 else card_bg)
+                for i in range(n_rows)
+            ]
+            fig = go.Figure(
+                data=[
+                    go.Table(
+                        header={
+                            "values": headers,
+                            "align": ["left"] + ["right"] * (len(headers) - 1),
+                            "fill_color": _hex_to_rgba(header_color, 0.85),
+                            "line_color": line_col,
+                            "font": {"color": "#FFFFFF", "size": 11},
+                            "height": 26,
+                        },
+                        cells={
+                            "values": cell_cols,
+                            "align": ["left"] + ["right"] * (len(headers) - 1),
+                            "fill_color": [row_fills] * len(headers),
+                            "line_color": line_col,
+                            "font": {"color": text_color, "size": 11},
+                            "height": 23,
+                        },
+                    )
+                ]
+            )
+            fig.update_layout(title=visual.title, margin={"l": 6, "r": 6, "t": 36, "b": 6})
+            return fig
+
     metrics = []
     values = []
     for col in visual.y_columns:
@@ -424,15 +516,24 @@ def _render_multi_row_card(visual: VisualSpec, df: pd.DataFrame, header_color: s
             go.Table(
                 header={
                     "values": ["Metric", "Value"],
-                    "align": "left",
-                    "fill_color": header_color,
-                    "font": {"color": "white"},
+                    "align": ["left", "right"],
+                    "fill_color": _hex_to_rgba(header_color, 0.85),
+                    "line_color": line_col,
+                    "font": {"color": "#FFFFFF", "size": 11},
+                    "height": 26,
                 },
-                cells={"values": [metrics, values], "align": "left"},
+                cells={
+                    "values": [metrics, values],
+                    "align": ["left", "right"],
+                    "fill_color": card_bg,
+                    "line_color": line_col,
+                    "font": {"color": text_color, "size": 11},
+                    "height": 24,
+                },
             )
         ]
     )
-    fig.update_layout(title=visual.title, margin={"l": 8, "r": 8, "t": 40, "b": 8})
+    fig.update_layout(title=visual.title, margin={"l": 8, "r": 8, "t": 36, "b": 8})
     return fig
 
 
@@ -756,11 +857,14 @@ def _apply_cross_highlight(
     selected = {str(v) for v in highlight_values}
     for trace in fig.data:
         trace_type = getattr(trace, "type", "")
-        if trace_type in {"bar", "scatter"} and getattr(trace, "x", None) is not None:
-            xs = [str(v) for v in trace.x]
-            opacities = [1.0 if x in selected else 0.3 for x in xs]
-            if hasattr(trace, "marker"):
-                trace.marker.opacity = opacities
+        is_horiz = getattr(trace, "orientation", "v") == "h"
+        if trace_type in {"bar", "scatter"}:
+            axis_vals = getattr(trace, "y" if is_horiz else "x", None)
+            if axis_vals is not None:
+                vals = [str(v) for v in axis_vals]
+                opacities = [1.0 if x in selected else 0.3 for x in vals]
+                if hasattr(trace, "marker"):
+                    trace.marker.opacity = opacities
         elif trace_type == "pie" and getattr(trace, "labels", None) is not None:
             labels = [str(v) for v in trace.labels]
             pulls = [0.06 if lbl in selected else 0.0 for lbl in labels]
@@ -787,6 +891,11 @@ def prepare_visual_data(visual: VisualSpec, df: pd.DataFrame) -> pd.DataFrame:
         "pareto",
     }:
         return _aggregate_for_chart(df, visual)
+    if ctype == "multi_row_card" and visual.x_column and visual.x_column in df.columns:
+        return _aggregate_for_chart(
+            df,
+            visual.model_copy(update={"top_n": visual.top_n or 7, "sort": "desc"}),
+        )
     if ctype == "table":
         cols = visual.y_columns if visual.y_columns else list(df.columns)
         valid_cols = [c for c in cols if c in df.columns]
@@ -860,7 +969,13 @@ def render_visual(
     if ctype in {"card", "kpi_card"}:
         fig = _render_card(visual, df)
     elif ctype == "multi_row_card":
-        fig = _render_multi_row_card(visual, df, header_color=theme.accent_color)
+        fig = _render_multi_row_card(
+            visual,
+            df,
+            header_color=theme.accent_color,
+            card_bg=theme.card_background,
+            text_color=theme.text_color,
+        )
     elif ctype == "gauge":
         fig = _render_gauge(visual, df, accent_color=theme.accent_color)
     elif ctype == "table":
@@ -952,6 +1067,9 @@ def render_visual(
                 color_discrete_sequence=effective_palette,
                 template=theme.plotly_template,
             )
+            fig.update_traces(line={"width": 2.5}, marker={"size": 5})
+            fig.update_xaxes(title_text=None)
+            fig.update_yaxes(title_text=None, tickformat="~s")
         elif ctype in {"area", "stacked_area"}:
             fig = px.area(
                 agg_df,
@@ -962,19 +1080,64 @@ def render_visual(
                 color_discrete_sequence=effective_palette,
                 template=theme.plotly_template,
             )
+            if not visual.color_column and len(visual.y_columns) == 1:
+                fig.update_traces(
+                    line={"width": 2.5, "color": effective_palette[0]},
+                    fillcolor=_hex_to_rgba(effective_palette[0], 0.30),
+                )
+            fig.update_xaxes(title_text=None)
+            fig.update_yaxes(title_text=None, tickformat="~s")
         elif ctype == "combo":
             fig = _render_combo(visual, agg_df, effective_palette)
         elif ctype == "bar":
-            fig = px.bar(
-                agg_df,
-                x=visual.x_column,
-                y=y_arg,
-                color=visual.color_column,
-                title=visual.title,
-                barmode="group",
-                color_discrete_sequence=effective_palette,
-                template=theme.plotly_template,
+            x_series = agg_df[visual.x_column] if visual.x_column in agg_df.columns else None
+            is_date_axis = x_series is not None and (
+                pd.api.types.is_datetime64_any_dtype(x_series)
+                or str(x_series.dtype).startswith("period")
             )
+            use_horizontal = (
+                visual.top_n is not None
+                and not visual.group_other
+                and visual.color_column is None
+                and not is_date_axis
+            )
+            if use_horizontal:
+                fig = px.bar(
+                    agg_df,
+                    x=y_arg,
+                    y=visual.x_column,
+                    orientation="h",
+                    title=visual.title,
+                    color_discrete_sequence=effective_palette,
+                    template=theme.plotly_template,
+                )
+                fig.update_traces(
+                    texttemplate="%{x:,.2s}",
+                    textposition="auto",
+                    cliponaxis=False,
+                    marker_line_width=0,
+                )
+                fig.update_yaxes(autorange="reversed", title_text=None)
+                fig.update_xaxes(title_text=None, tickformat="~s")
+            else:
+                fig = px.bar(
+                    agg_df,
+                    x=visual.x_column,
+                    y=y_arg,
+                    color=visual.color_column,
+                    title=visual.title,
+                    barmode="group",
+                    color_discrete_sequence=effective_palette,
+                    template=theme.plotly_template,
+                )
+                if visual.color_column is None and len(agg_df) <= 10:
+                    fig.update_traces(
+                        texttemplate="%{y:,.2s}",
+                        textposition="auto",
+                        cliponaxis=False,
+                    )
+                fig.update_xaxes(title_text=None)
+                fig.update_yaxes(title_text=None, tickformat="~s")
         elif ctype == "stacked_bar":
             fig = px.bar(
                 agg_df,
@@ -1012,11 +1175,12 @@ def render_visual(
                 agg_df,
                 names=visual.x_column,
                 values=visual.y_columns[0],
-                hole=0.45,
+                hole=0.52,
                 title=visual.title,
                 color_discrete_sequence=effective_palette,
                 template=theme.plotly_template,
             )
+            fig.update_traces(textinfo="percent+label", textposition="inside")
         elif ctype == "treemap":
             path = [visual.x_column]
             if visual.color_column and visual.color_column != visual.x_column:
@@ -1057,7 +1221,17 @@ def render_visual(
         else:
             raise ReportValidationError(f"Unsupported chart type for rendering: '{ctype}'.")
 
-    if ctype not in {"card", "kpi_card", "gauge"}:
+    if ctype == "gauge":
+        fig.update_layout(
+            height=max(165, min(280, pixel_height)),
+            template=theme.plotly_template,
+            colorway=effective_palette,
+            paper_bgcolor=theme.card_background,
+            plot_bgcolor=theme.card_background,
+            font={"family": effective_font, "color": theme.text_color},
+            margin={"l": 16, "r": 16, "t": 40, "b": 12},
+        )
+    elif ctype not in {"card", "kpi_card"}:
         hover_mode = (
             "x unified" if ctype in {"line", "area", "stacked_area", "combo"} else "closest"
         )
@@ -1079,7 +1253,16 @@ def render_visual(
             margin=margin_cfg,
             hovermode=hover_mode,
             dragmode="zoom",
-            legend={"itemclick": "toggle", "itemdoubleclick": "toggleothers"},
+            bargap=0.28,
+            legend={
+                "orientation": "h",
+                "yanchor": "bottom",
+                "y": 1.01,
+                "xanchor": "left",
+                "x": 0,
+                "itemclick": "toggle",
+                "itemdoubleclick": "toggleothers",
+            },
         )
         if theme.gridline_style:
             show_g = bool(theme.gridline_style.get("showgrid", True))
@@ -1198,7 +1381,7 @@ def render_snapshot(
             total_rows = len(full_vis_df)
             preview_df = (
                 full_vis_df.head(snapshot.table_preview_limit)
-                if vis.chart_type in {"table", "matrix", "multi_row_card"}
+                if vis.chart_type in {"table", "matrix"}
                 else None
             )
             page_items.append(

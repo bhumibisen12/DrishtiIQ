@@ -116,6 +116,11 @@ def _score_candidate_for_slot(rec: ChartRecommendation, slot: TemplateSlot) -> i
     ):
         score += 250
 
+    if slot.role == "scorecard" and ctype == "multi_row_card" and rec.visual.x_column:
+        score += 400
+    if slot.slot_id.startswith("top") and rec.visual.top_n is not None:
+        score += 350
+
     if slot.column_hints:
         referenced = " ".join(
             [

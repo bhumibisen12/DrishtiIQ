@@ -222,6 +222,76 @@ def recommend_charts(
             reason=f"Analyst {kpi_agg.upper()} KPI for '{clean_m}'.",
         )
 
+    if len(measures) < 3:
+        count_dim = (
+            low_cats[0]
+            if low_cats
+            else (high_cats[0] if high_cats else (dates[0] if dates else None))
+        )
+        if count_dim is not None:
+            clean_d = format_business_title(count_dim.name)
+            _add_candidate(
+                candidates,
+                seen,
+                visual=VisualSpec(
+                    visual_id=f"rec_card_count_{count_dim.name}",
+                    title=f"Total {clean_d} Records",
+                    chart_type="card",
+                    query_id=query_id,
+                    y_columns=[count_dim.name],
+                    aggregation="count",
+                    size="sm",
+                    layout_width="third",
+                ),
+                score=84,
+                category="kpi",
+                reason=f"Record volume KPI across '{clean_d}'.",
+            )
+            if (count_dim.unique_count or 0) > 1:
+                _add_candidate(
+                    candidates,
+                    seen,
+                    visual=VisualSpec(
+                        visual_id=f"rec_card_uniq_{count_dim.name}",
+                        title=f"Active {clean_d} Count",
+                        chart_type="card",
+                        query_id=query_id,
+                        y_columns=[count_dim.name],
+                        aggregation="count_distinct",
+                        size="sm",
+                        layout_width="third",
+                    ),
+                    score=83,
+                    category="kpi",
+                    reason=f"Distinct '{clean_d}' count KPI.",
+                )
+
+    scorecard_cats = high_cats if high_cats else low_cats
+    if measures and scorecard_cats:
+        sc_cat = scorecard_cats[0]
+        sc_agg, _ = infer_analyst_aggregation(measures[0].name)
+        clean_sc_cat = format_business_title(sc_cat.name)
+        _add_candidate(
+            candidates,
+            seen,
+            visual=VisualSpec(
+                visual_id=f"rec_scorecard_{sc_cat.name}_{measures[0].name}",
+                title=f"{clean_sc_cat} Performance Summary",
+                chart_type="multi_row_card",
+                query_id=query_id,
+                x_column=sc_cat.name,
+                y_columns=[m.name for m in measures[:2]],
+                aggregation=sc_agg,
+                sort="desc",
+                top_n=7,
+                size="md",
+                layout_width="third",
+            ),
+            score=89,
+            category="breakdown",
+            reason=f"Executive aggregated performance summary grouped by '{clean_sc_cat}'.",
+        )
+
     if len(measures) >= 2:
         primary_agg, _ = infer_analyst_aggregation(measures[0].name)
         _add_candidate(
@@ -237,7 +307,7 @@ def recommend_charts(
                 size="sm",
                 layout_width="half",
             ),
-            score=85,
+            score=82,
             category="kpi",
             reason="Compact multi-metric executive summary.",
         )
@@ -292,43 +362,45 @@ def recommend_charts(
             )
 
         primary_m = measures[0]
+        p_agg, p_prefix = infer_analyst_aggregation(primary_m.name)
+        clean_pm = format_business_title(primary_m.name)
         _add_candidate(
             candidates,
             seen,
             visual=VisualSpec(
                 visual_id=f"rec_area_{d_col.name}_{primary_m.name}",
-                title=f"{primary_m.name.replace('_', ' ').title()} Area ({grain_label})",
+                title=f"{p_prefix} {clean_pm} Trend ({grain_label})",
                 chart_type="area",
                 query_id=query_id,
                 x_column=d_col.name,
                 y_columns=[primary_m.name],
-                aggregation="sum",
+                aggregation=p_agg,
                 sort="asc",
                 date_grain=grain,
                 size="lg",
                 layout_width="full",
             ),
-            score=86,
+            score=92,
             category="trend",
-            reason=f"Cumulative volume view of '{primary_m.name}' over '{d_col.name}'.",
+            reason=f"Filled executive trend view of '{clean_pm}' over '{d_col.name}'.",
         )
         _add_candidate(
             candidates,
             seen,
             visual=VisualSpec(
                 visual_id=f"rec_col_trend_{d_col.name}_{primary_m.name}",
-                title=f"{primary_m.name.replace('_', ' ').title()} by {grain_label}",
+                title=f"{clean_pm} by {grain_label}",
                 chart_type="bar",
                 query_id=query_id,
                 x_column=d_col.name,
                 y_columns=[primary_m.name],
-                aggregation="sum",
+                aggregation=p_agg,
                 sort="asc",
                 date_grain=grain,
                 size="md",
                 layout_width="half",
             ),
-            score=82,
+            score=85,
             category="trend",
             reason=f"Period-by-period column comparison over '{d_col.name}'.",
         )
@@ -383,18 +455,24 @@ def recommend_charts(
             b_agg, b_prefix = infer_analyst_aggregation(m.name)
             clean_m = format_business_title(m.name)
             clean_c = format_business_title(cat.name)
+            use_top7 = uniq >= 5
             _add_candidate(
                 candidates,
                 seen,
                 visual=VisualSpec(
                     visual_id=f"rec_bar_{cat.name}_{m.name}",
-                    title=f"{b_prefix} {clean_m} by {clean_c}",
+                    title=(
+                        f"Top 7 {clean_c} by {clean_m}"
+                        if use_top7
+                        else f"{b_prefix} {clean_m} by {clean_c}"
+                    ),
                     chart_type="bar",
                     query_id=query_id,
                     x_column=cat.name,
                     y_columns=[m.name],
                     aggregation=b_agg,
                     sort="desc",
+                    top_n=7 if use_top7 else None,
                     size="md",
                     layout_width="half",
                     interactions=VisualInteractions(cross_filter=True, drill_path=drill),
@@ -513,29 +591,33 @@ def recommend_charts(
     # 4. Measure + High-Cardinality Category (> 15 values) -> Top-N + "Other", Pareto
     if measures and high_cats:
         m = measures[0]
+        h_agg, _ = infer_analyst_aggregation(m.name)
+        clean_hm = format_business_title(m.name)
         for idx, cat in enumerate(high_cats[:2]):
+            clean_hc = format_business_title(cat.name)
             _add_candidate(
                 candidates,
                 seen,
                 visual=VisualSpec(
                     visual_id=f"rec_topn_{cat.name}_{m.name}",
-                    title=f"Top 10 {cat.name.title()} + Other by {m.name.title()}",
+                    title=f"Top 10 {clean_hc} + Other by {clean_hm}",
                     chart_type="bar",
                     query_id=query_id,
                     x_column=cat.name,
                     y_columns=[m.name],
-                    aggregation="sum",
+                    aggregation=h_agg,
                     sort="desc",
                     top_n=10,
                     group_other=True,
                     size="md",
                     layout_width="half",
+                    interactions=VisualInteractions(cross_filter=True),
                 ),
-                score=88 - idx * 4,
+                score=91 - idx * 4,
                 category="breakdown",
                 reason=(
-                    f"Top-10 + 'Other' bar chart for high-cardinality '{cat.name}' "
-                    f"({cat.unique_count} values)."
+                    f"Top-10 + 'Other' ranked horizontal bar chart for high-cardinality "
+                    f"'{cat.name}' ({cat.unique_count} values)."
                 ),
             )
             if _is_non_negative(m):

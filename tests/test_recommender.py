@@ -254,6 +254,58 @@ render_dashboard_page()
     spec: DashboardSpec = at.session_state["dashboard_spec"]
     assert len(spec.pages) == 1
     assert spec.density == "compact"
+    assert spec.theme_id == "dark_mode"
     assert all(v.chart_type != "table" for v in spec.visuals)
     assert all("column_0" not in v.y_columns for v in spec.visuals)
     assert all(v.position.height <= 3 for v in spec.visuals)
+
+
+def test_bento_executive_dashboard_has_top7_horizontal_area_and_scorecard() -> None:
+    """Bento executive dashboard uses ocean-teal theme, Top-7 horizontal bar, area & scorecard."""
+    from drishtiiq.report import render_visual
+
+    brands = ["Dell", "Lenovo", "HP", "ASUS", "Apple", "Acer"]
+    cats = ["Laptop", "Workstation", "Gaming"]
+    df = pd.DataFrame(
+        {
+            "order_date": pd.date_range("2026-01-01", periods=36, freq="D"),
+            "brand": [brands[i % len(brands)] for i in range(36)],
+            "category": [cats[i % len(cats)] for i in range(36)],
+            "revenue": [float(1200 + (i % 7) * 350) for i in range(36)],
+            "units": [int(2 + (i % 5)) for i in range(36)],
+        }
+    )
+    profile = profile_dataframe(df, dataset_name="sales_bento", source_type="csv")
+    at = AppTest.from_string(
+        """
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.dashboard import render_dashboard_page
+init_session_state()
+render_dashboard_page()
+        """,
+        default_timeout=20,
+    )
+    at.session_state["analytics_df"] = df
+    at.session_state["profile"] = profile
+    at.run()
+    assert not at.exception
+
+    spec: DashboardSpec = at.session_state["dashboard_spec"]
+    assert spec.theme_id == "dark_mode"
+    assert len(spec.visuals) >= 7
+    chart_types = {v.chart_type for v in spec.visuals}
+    assert "area" in chart_types
+    assert "multi_row_card" in chart_types
+
+    top_bar = next(
+        v
+        for v in spec.visuals
+        if v.chart_type == "bar" and v.top_n is not None and not v.group_other
+    )
+    bar_fig = render_visual(top_bar, df, theme_id=spec.theme_id, density=spec.density)
+    assert bar_fig.data[0].orientation == "h"
+
+    scorecard_vis = next(v for v in spec.visuals if v.chart_type == "multi_row_card" and v.x_column)
+    sc_fig = render_visual(scorecard_vis, df, theme_id=spec.theme_id, density=spec.density)
+    assert sc_fig.data[0].type == "table"
+    assert "Total" in sc_fig.data[0].cells.values[0]
