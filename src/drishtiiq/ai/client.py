@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import time
@@ -489,20 +490,326 @@ def _build_demo_transform_plan_payload(user_prompt: str) -> dict[str, Any]:
     }
 
 
-def _build_demo_sql_payload(user_prompt: str) -> dict[str, Any]:
-    """Build a valid SELECT query against the first analytics table found in `user_prompt`."""
-    schema_blocks = re.findall(r"```json\s*(\{.*?\})\s*```", user_prompt, re.DOTALL)
-    tables: dict[str, list[Any]] = {}
-    for candidate in reversed(schema_blocks):
+_DEMO_SQL_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "a",
+        "about",
+        "all",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "average",
+        "avg",
+        "best",
+        "between",
+        "bottom",
+        "by",
+        "compare",
+        "count",
+        "data",
+        "dataset",
+        "day",
+        "days",
+        "describe",
+        "distinct",
+        "each",
+        "entries",
+        "equals",
+        "every",
+        "filter",
+        "find",
+        "first",
+        "for",
+        "from",
+        "give",
+        "group",
+        "grouped",
+        "growth",
+        "hai",
+        "have",
+        "highest",
+        "how",
+        "in",
+        "is",
+        "ka",
+        "kam",
+        "ke",
+        "ki",
+        "kitna",
+        "kitne",
+        "largest",
+        "last",
+        "least",
+        "limit",
+        "list",
+        "lowest",
+        "many",
+        "max",
+        "maximum",
+        "mean",
+        "me",
+        "metrics",
+        "min",
+        "minimum",
+        "missing",
+        "month",
+        "monthly",
+        "most",
+        "null",
+        "nulls",
+        "number",
+        "numbers",
+        "of",
+        "on",
+        "only",
+        "or",
+        "orders",
+        "overall",
+        "overview",
+        "per",
+        "preview",
+        "quarter",
+        "quarterly",
+        "records",
+        "report",
+        "row",
+        "rows",
+        "sabse",
+        "sample",
+        "show",
+        "size",
+        "smallest",
+        "stats",
+        "statistics",
+        "sum",
+        "summarize",
+        "summary",
+        "table",
+        "tell",
+        "the",
+        "this",
+        "time",
+        "top",
+        "total",
+        "trend",
+        "trends",
+        "unique",
+        "value",
+        "values",
+        "week",
+        "weekly",
+        "what",
+        "where",
+        "which",
+        "wise",
+        "with",
+        "worst",
+        "year",
+        "yearly",
+        "zyada",
+    }
+)
+
+
+def _extract_sql_prompt_parts(
+    user_prompt: str,
+) -> tuple[str, list[dict[str, Any]], dict[str, list[dict[str, str]]]]:
+    """Extract user question, approved KPIs, and analytics schema from `sql_user.md` prompt."""
+    q_match = re.search(
+        r"##\s*User Question\s*\n(.*?)(?:\n##\s*|\Z)", user_prompt, re.DOTALL | re.IGNORECASE
+    )
+    question = q_match.group(1).strip() if q_match else user_prompt.strip()
+
+    kpis: list[dict[str, Any]] = []
+    tables: dict[str, list[dict[str, str]]] = {}
+    for block in re.findall(r"```json\s*(.*?)\s*```", user_prompt, re.DOTALL):
         try:
-            parsed = json.loads(candidate)
+            parsed = json.loads(block)
         except json.JSONDecodeError:
             continue
-        if isinstance(parsed, dict) and parsed:
+        if isinstance(parsed, list):
+            kpis = [k for k in parsed if isinstance(k, dict)]
+        elif isinstance(parsed, dict) and parsed:
             first_val = next(iter(parsed.values()))
             if isinstance(first_val, list):
-                tables = parsed
-                break
+                tables = {
+                    str(tbl): [
+                        c if isinstance(c, dict) else {"name": str(c), "type": "VARCHAR"}
+                        for c in cols
+                    ]
+                    for tbl, cols in parsed.items()
+                }
+    return question, kpis, tables
+
+
+def _classify_schema_columns(
+    cols: Sequence[dict[str, str]],
+) -> tuple[list[str], list[str], list[str], list[str]]:
+    """Partition schema columns into `(all_cols, num_cols, date_cols, cat_cols)`."""
+    all_cols = [c["name"] for c in cols if c.get("name")]
+    num_cols: list[str] = []
+    date_cols: list[str] = []
+    cat_cols: list[str] = []
+
+    for col in cols:
+        name = col.get("name", "")
+        dtype = str(col.get("type", "")).upper()
+        lower = name.lower()
+        if any(t in dtype for t in ("DATE", "TIMESTAMP", "TIME")) or any(
+            kw in lower for kw in ("date", "month", "year", "timestamp", "created_at")
+        ):
+            date_cols.append(name)
+        elif (
+            any(
+                t in dtype
+                for t in (
+                    "INT",
+                    "DOUBLE",
+                    "FLOAT",
+                    "DECIMAL",
+                    "REAL",
+                    "NUMERIC",
+                    "BIGINT",
+                    "HUGEINT",
+                )
+            )
+            and "BOOL" not in dtype
+        ):
+            num_cols.append(name)
+        else:
+            cat_cols.append(name)
+
+    # Prefer business measure columns ahead of numeric ID columns when picking defaults.
+    non_id_nums = [c for c in num_cols if not c.lower().endswith("_id") and c.lower() != "id"]
+    id_nums = [c for c in num_cols if c not in non_id_nums]
+    return all_cols, [*non_id_nums, *id_nums], date_cols, cat_cols
+
+
+def _match_columns_in_question(
+    question: str,
+    all_cols: Sequence[str],
+    kpis: Sequence[dict[str, Any]],
+) -> tuple[list[str], str | None]:
+    """Identify columns referenced in `question` and optional KPI aggregation hint."""
+    q_lower = question.lower()
+    q_norm = re.sub(r"[_\s]+", " ", q_lower)
+    matched: list[str] = []
+
+    # Longer column names checked first so `order_date` precedes `date`.
+    for col in sorted(all_cols, key=len, reverse=True):
+        c_lower = col.lower()
+        c_norm = re.sub(r"[_\s]+", " ", c_lower)
+        if re.search(rf"\b{re.escape(c_lower)}\b", q_lower) or re.search(
+            rf"\b{re.escape(c_norm)}\b", q_norm
+        ):
+            matched.append(col)
+
+    kpi_agg: str | None = None
+    for kpi in kpis:
+        k_name = str(kpi.get("name", "")).lower().strip()
+        if k_name and (k_name in q_lower or k_name.replace("_", " ") in q_norm):
+            for req in kpi.get("required_columns", []):
+                if req in all_cols and req not in matched:
+                    matched.append(req)
+            formula = str(kpi.get("formula", "")).lower()
+            if any(w in formula for w in ("avg", "average", "mean")):
+                kpi_agg = "AVG"
+            elif "distinct" in formula or "unique" in formula:
+                kpi_agg = "COUNT_DISTINCT"
+            elif "count" in formula:
+                kpi_agg = "COUNT"
+            elif "sum" in formula:
+                kpi_agg = "SUM"
+
+    if not matched:
+        tokens = [t for t in re.findall(r"[a-zA-Z0-9_]+", q_lower) if t not in _DEMO_SQL_STOPWORDS]
+        norm_map = {re.sub(r"[_\s]+", " ", c.lower()): c for c in all_cols}
+        for tok in tokens:
+            hits = difflib.get_close_matches(tok, list(norm_map.keys()), n=1, cutoff=0.82)
+            if hits and norm_map[hits[0]] not in matched:
+                matched.append(norm_map[hits[0]])
+
+    return matched, kpi_agg
+
+
+def _extract_where_clauses(
+    question: str,
+    all_cols: Sequence[str],
+    num_cols: Sequence[str],
+    cat_cols: Sequence[str],
+    matched_cols: Sequence[str],
+) -> list[str]:
+    """Extract safe allowlisted SQL `WHERE` conditions from numeric/categorical cues."""
+    clauses: list[str] = []
+    q_lower = question.lower()
+    target_num = next((c for c in matched_cols if c in num_cols), num_cols[0] if num_cols else None)
+
+    if target_num:
+        between_m = re.search(r"\bbetween\s+(-?\d+(?:\.\d+)?)\s+and\s+(-?\d+(?:\.\d+)?)\b", q_lower)
+        if between_m:
+            lo, hi = between_m.group(1), between_m.group(2)
+            clauses.append(f'"{target_num}" BETWEEN {lo} AND {hi}')
+        else:
+            cmp_patterns = [
+                (r"(?:>=|at least)\s*(-?\d+(?:\.\d+)?)", ">="),
+                (r"(?:<=|at most)\s*(-?\d+(?:\.\d+)?)", "<="),
+                (r"(?:>|above|greater than|more than|over|zyada)\s*(-?\d+(?:\.\d+)?)", ">"),
+                (r"(?:<|below|less than|under|fewer than|kam)\s*(-?\d+(?:\.\d+)?)", "<"),
+            ]
+            for pattern, op in cmp_patterns:
+                m = re.search(pattern, q_lower)
+                if m:
+                    clauses.append(f'"{target_num}" {op} {m.group(1)}')
+                    break
+
+    col_lookup = {c.lower(): c for c in all_cols}
+    used_vals: set[str] = set()
+
+    # 1. Explicit `<col> = <val>` or `<col> is <val>`
+    for m in re.finditer(
+        r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:=|equals|is)\s*['\"]?([a-zA-Z0-9 _-]+?)['\"]?"
+        r"(?=\s+(?:and|or|by|order|limit|$)|[,.;]|$)",
+        question,
+        re.IGNORECASE,
+    ):
+        raw_col, raw_val = m.group(1).lower(), m.group(2).strip()
+        if raw_col in col_lookup and raw_val and raw_val.lower() not in _DEMO_SQL_STOPWORDS:
+            col_actual = col_lookup[raw_col]
+            esc = raw_val.lower().replace("'", "''")
+            clauses.append(f"LOWER(CAST(\"{col_actual}\" AS VARCHAR)) LIKE '%{esc}%'")
+            used_vals.add(raw_val.lower())
+
+    # 2. Quoted strings like 'North' or "Direct"
+    for m in re.finditer(r"['\"]([^'\"]{2,40})['\"]", question):
+        raw_val = m.group(1).strip()
+        if raw_val.lower() in used_vals or not cat_cols:
+            continue
+        esc = raw_val.lower().replace("'", "''")
+        or_parts = [f"LOWER(CAST(\"{c}\" AS VARCHAR)) LIKE '%{esc}%'" for c in cat_cols[:6]]
+        clauses.append("(" + " OR ".join(or_parts) + ")")
+        used_vals.add(raw_val.lower())
+
+    # 3. `in <Value>` / `for <Value>` / `only <Value>` when `<Value>` is non-column & non-stopword
+    if not clauses and cat_cols:
+        for m in re.finditer(r"\b(?:in|for|only|from)\s+([A-Z][a-zA-Z0-9_-]{1,30})\b", question):
+            tok = m.group(1).strip()
+            low = tok.lower()
+            if low in _DEMO_SQL_STOPWORDS or low in col_lookup or low in used_vals:
+                continue
+            esc = low.replace("'", "''")
+            target_cats = [c for c in matched_cols if c in cat_cols] or cat_cols[:6]
+            or_parts = [f"LOWER(CAST(\"{c}\" AS VARCHAR)) LIKE '%{esc}%'" for c in target_cats]
+            clauses.append("(" + " OR ".join(or_parts) + ")")
+            break
+
+    return clauses
+
+
+def _build_demo_sql_payload(user_prompt: str) -> dict[str, Any]:
+    """Build schema-aware DuckDB SQL answering natural-language dataset questions."""
+    question, kpis, tables = _extract_sql_prompt_parts(user_prompt)
 
     if not tables:
         return {
@@ -512,15 +819,375 @@ def _build_demo_sql_payload(user_prompt: str) -> dict[str, Any]:
         }
 
     table_name = next(iter(tables.keys()))
-    raw_cols = tables[table_name]
-    col_names = [
-        c["name"] if isinstance(c, dict) else (c[0] if isinstance(c, list | tuple) else str(c))
-        for c in raw_cols
+    all_cols, num_cols, date_cols, cat_cols = _classify_schema_columns(tables[table_name])
+    if not all_cols:
+        return {
+            "sql": f'SELECT * FROM "{table_name}" LIMIT 100',
+            "explanation": f"Fallback selection on '{table_name}'.",
+            "source_tables": [table_name],
+        }
+
+    q_lower = question.lower()
+    matched_cols, kpi_agg = _match_columns_in_question(question, all_cols, kpis)
+    where_clauses = _extract_where_clauses(question, all_cols, num_cols, cat_cols, matched_cols)
+    where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+    matched_nums = [c for c in matched_cols if c in num_cols]
+    matched_cats = [c for c in matched_cols if c in cat_cols]
+    matched_dates = [c for c in matched_cols if c in date_cols]
+
+    primary_num = matched_nums[0] if matched_nums else (num_cols[0] if num_cols else None)
+    primary_cat = matched_cats[0] if matched_cats else (cat_cols[0] if cat_cols else None)
+    primary_date = matched_dates[0] if matched_dates else (date_cols[0] if date_cols else None)
+
+    limit_m = re.search(r"\b(?:top|bottom|first|last|limit)\s+(\d{1,3})\b", q_lower)
+    req_limit = min(int(limit_m.group(1)), 100) if limit_m else None
+
+    # 1. Explicit sample/preview request
+    if any(
+        kw in q_lower for kw in ("sample", "preview", "first rows", "starting rows", "show all")
+    ):
+        lim = req_limit or 25
+        cols_sql = ", ".join(f'"{c}"' for c in all_cols[:8])
+        return {
+            "sql": f'SELECT {cols_sql} FROM "{table_name}"{where_sql} LIMIT {lim}',
+            "explanation": f"Sample preview ({lim} rows) from {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    # 2. Missing / null / data quality count
+    if any(kw in q_lower for kw in ("missing", "null", "nulls", "blank", "empty")):
+        null_exprs = [
+            f'SUM(CASE WHEN "{c}" IS NULL THEN 1 ELSE 0 END) AS "{c}_nulls"' for c in all_cols[:8]
+        ]
+        return {
+            "sql": (
+                f"SELECT COUNT(*) AS total_rows, {', '.join(null_exprs)} "
+                f'FROM "{table_name}"{where_sql}'
+            ),
+            "explanation": f"Null/missing value counts across columns in {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    # 3. Summary / overview / statistics
+    if any(
+        kw in q_lower
+        for kw in (
+            "summarize",
+            "summary",
+            "overview",
+            "describe",
+            "statistics",
+            "stats",
+            "about this",
+        )
+    ):
+        metric_parts = ["COUNT(*) AS total_rows"]
+        for nc in num_cols[:3]:
+            metric_parts.extend(
+                [
+                    f'ROUND(SUM("{nc}"), 2) AS "{nc}_sum"',
+                    f'ROUND(AVG("{nc}"), 2) AS "{nc}_avg"',
+                    f'MIN("{nc}") AS "{nc}_min"',
+                    f'MAX("{nc}") AS "{nc}_max"',
+                ]
+            )
+        if primary_date:
+            metric_parts.extend(
+                [
+                    f'MIN("{primary_date}") AS earliest_date',
+                    f'MAX("{primary_date}") AS latest_date',
+                ]
+            )
+        return {
+            "sql": f'SELECT {", ".join(metric_parts)} FROM "{table_name}"{where_sql}',
+            "explanation": f"Dataset statistical summary for {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    # 4. Unique / distinct count or list
+    if any(
+        kw in q_lower for kw in ("unique", "distinct", "list all", "all categories", "kaun kaun")
+    ):
+        target_col = (
+            primary_cat or matched_cols[0] if (primary_cat or matched_cols) else all_cols[0]
+        )
+        if any(kw in q_lower for kw in ("how many", "count", "number of", "kitne")):
+            return {
+                "sql": (
+                    f'SELECT COUNT(DISTINCT "{target_col}") AS "unique_{target_col}_count" '
+                    f'FROM "{table_name}"{where_sql}'
+                ),
+                "explanation": f"Count of distinct '{target_col}' values in {table_name}.",
+                "source_tables": [table_name],
+            }
+        return {
+            "sql": (
+                f'SELECT "{target_col}", COUNT(*) AS row_count '
+                f'FROM "{table_name}"{where_sql} '
+                f'GROUP BY "{target_col}" ORDER BY row_count DESC LIMIT {req_limit or 50}'
+            ),
+            "explanation": f"Distinct values and counts for '{target_col}' in {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    # 5. Row count queries ("how many rows/orders/records...")
+    has_row_count_cue = bool(
+        re.search(
+            r"\b(how many|count of|number of|total rows|row count|total records|kitne)\b", q_lower
+        )
+    )
+    wants_group = bool(re.search(r"\b(by|per|each|wise|across|group)\b", q_lower) or matched_cats)
+    if has_row_count_cue and not matched_nums:
+        if wants_group and primary_cat:
+            return {
+                "sql": (
+                    f'SELECT "{primary_cat}", COUNT(*) AS row_count '
+                    f'FROM "{table_name}"{where_sql} '
+                    f'GROUP BY "{primary_cat}" ORDER BY row_count DESC LIMIT {req_limit or 50}'
+                ),
+                "explanation": f"Row counts grouped by '{primary_cat}' in {table_name}.",
+                "source_tables": [table_name],
+            }
+        return {
+            "sql": f'SELECT COUNT(*) AS row_count FROM "{table_name}"{where_sql}',
+            "explanation": f"Total matching row count in {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    # Determine aggregation keyword
+    if any(kw in q_lower for kw in ("average", "avg", "mean", "ausat")):
+        agg_fn = "AVG"
+    elif any(
+        kw in q_lower
+        for kw in (
+            "minimum",
+            "min ",
+            " min",
+            "lowest",
+            "cheapest",
+            "smallest",
+            "sabse kam",
+            "sabse sasta",
+        )
+    ):
+        agg_fn = "MIN"
+    elif any(
+        kw in q_lower
+        for kw in (
+            "maximum",
+            "max ",
+            " max",
+            "highest",
+            "largest",
+            "expensive",
+            "sabse zyada",
+            "sabse mehenga",
+        )
+    ):
+        agg_fn = "MAX"
+    elif kpi_agg == "AVG":
+        agg_fn = "AVG"
+    elif kpi_agg == "COUNT":
+        agg_fn = "COUNT"
+    elif kpi_agg == "COUNT_DISTINCT":
+        agg_fn = "COUNT_DISTINCT"
+    else:
+        agg_fn = "SUM"
+
+    # 6. Time trend queries
+    grain_map = [
+        ("day", ("daily", "by day", "per day", "day wise")),
+        ("week", ("weekly", "by week", "per week", "week wise")),
+        ("quarter", ("quarterly", "by quarter", "per quarter", "quarter wise")),
+        ("year", ("yearly", "annual", "by year", "per year", "year wise")),
+        (
+            "month",
+            ("monthly", "by month", "per month", "month wise", "trend", "over time", "growth"),
+        ),
     ]
-    select_list = ", ".join(f'"{c}"' for c in col_names[:5]) if col_names else "*"
+    detected_grain: str | None = None
+    for grain_name, keywords in grain_map:
+        if any(kw in q_lower for kw in keywords):
+            detected_grain = grain_name
+            break
+
+    if detected_grain and primary_date and primary_num:
+        agg_expr = (
+            f'COUNT(DISTINCT "{primary_num}")'
+            if agg_fn == "COUNT_DISTINCT"
+            else f'ROUND({agg_fn}("{primary_num}"), 2)'
+        )
+        group_parts = [
+            f"DATE_TRUNC('{detected_grain}', CAST(\"{primary_date}\" AS TIMESTAMP)) AS period"
+        ]
+        group_by_cols = ["period"]
+        if matched_cats:
+            group_parts.append(f'"{matched_cats[0]}"')
+            group_by_cols.append(f'"{matched_cats[0]}"')
+        return {
+            "sql": (
+                f"SELECT {', '.join(group_parts)}, {agg_expr} AS metric_value, "
+                f'COUNT(*) AS row_count FROM "{table_name}"{where_sql} '
+                f"GROUP BY {', '.join(group_by_cols)} ORDER BY period ASC LIMIT 100"
+            ),
+            "explanation": (
+                f"{detected_grain.title()} trend of {agg_fn}({primary_num}) from {table_name}."
+            ),
+            "source_tables": [table_name],
+        }
+
+    # 7. Ranked / Top-N / Highest / Lowest
+    is_ranked = bool(
+        req_limit
+        or any(
+            kw in q_lower
+            for kw in (
+                "top ",
+                "bottom ",
+                "highest",
+                "lowest",
+                "best",
+                "worst",
+                "most",
+                "least",
+                "cheapest",
+                "expensive",
+                "sabse",
+            )
+        )
+    )
+    sort_dir = (
+        "ASC"
+        if any(
+            kw in q_lower
+            for kw in (
+                "bottom",
+                "lowest",
+                "min",
+                "cheapest",
+                "smallest",
+                "worst",
+                "least",
+                "sasta",
+                "kam",
+            )
+        )
+        else "DESC"
+    )
+    if is_ranked and primary_num:
+        lim = req_limit or 10
+        wants_cat_rank = matched_cats or re.search(
+            r"\b(by|per|each|wise|which|category|brand|region|segment)\b", q_lower
+        )
+        if wants_cat_rank and primary_cat:
+            group_agg = (
+                "SUM"
+                if agg_fn in {"SUM", "MAX", "MIN"}
+                and "average" not in q_lower
+                and "avg" not in q_lower
+                else agg_fn
+            )
+            if group_agg not in {"SUM", "AVG", "MIN", "MAX", "COUNT"}:
+                group_agg = "SUM"
+            return {
+                "sql": (
+                    f'SELECT "{primary_cat}", '
+                    f'ROUND({group_agg}("{primary_num}"), 2) AS metric_value, '
+                    f'COUNT(*) AS row_count FROM "{table_name}"{where_sql} '
+                    f'GROUP BY "{primary_cat}" ORDER BY metric_value {sort_dir} LIMIT {lim}'
+                ),
+                "explanation": (
+                    f"Top {lim} '{primary_cat}' ranked by {group_agg}({primary_num}) ({sort_dir})."
+                ),
+                "source_tables": [table_name],
+            }
+        display_cols = list(dict.fromkeys([*matched_cats[:2], *cat_cols[:3], primary_num]))[:5]
+        cols_sql = ", ".join(f'"{c}"' for c in display_cols)
+        return {
+            "sql": (
+                f'SELECT {cols_sql} FROM "{table_name}"{where_sql} '
+                f'ORDER BY "{primary_num}" {sort_dir} LIMIT {lim}'
+            ),
+            "explanation": f"Top {lim} records ordered by '{primary_num}' ({sort_dir}).",
+            "source_tables": [table_name],
+        }
+
+    # 8. Grouped aggregation ("total revenue by region", "average price per brand", etc.)
+    if primary_num and (matched_cats or (wants_group and primary_cat)):
+        dims = matched_cats[:2] if matched_cats else [primary_cat]
+        dims = [d for d in dims if d is not None]
+        metrics = matched_nums[:3] if matched_nums else [primary_num]
+        dim_sql = ", ".join(f'"{d}"' for d in dims)
+        metric_sql = ", ".join(
+            f'ROUND({agg_fn}("{m}"), 2) AS "{m}_{agg_fn.lower()}"'
+            if agg_fn != "COUNT_DISTINCT"
+            else f'COUNT(DISTINCT "{m}") AS "{m}_distinct"'
+            for m in metrics
+        )
+        first_alias = (
+            f'"{metrics[0]}_{agg_fn.lower()}"'
+            if agg_fn != "COUNT_DISTINCT"
+            else f'"{metrics[0]}_distinct"'
+        )
+        return {
+            "sql": (
+                f"SELECT {dim_sql}, {metric_sql}, COUNT(*) AS row_count "
+                f'FROM "{table_name}"{where_sql} '
+                f"GROUP BY {dim_sql} ORDER BY {first_alias} DESC LIMIT {req_limit or 50}"
+            ),
+            "explanation": f"{agg_fn} of {', '.join(metrics)} grouped by {', '.join(dims)}.",
+            "source_tables": [table_name],
+        }
+
+    # 9. Scalar metric aggregation ("what is total revenue", "average price", "max units")
+    if primary_num and (
+        matched_nums
+        or where_clauses
+        or any(
+            kw in q_lower
+            for kw in ("total", "sum", "average", "avg", "mean", "min", "max", "overall")
+        )
+    ):
+        metrics = matched_nums[:3] if matched_nums else [primary_num]
+        metric_sql = ", ".join(
+            f'ROUND({agg_fn}("{m}"), 2) AS "{m}_{agg_fn.lower()}"'
+            if agg_fn != "COUNT_DISTINCT"
+            else f'COUNT(DISTINCT "{m}") AS "{m}_distinct"'
+            for m in metrics
+        )
+        return {
+            "sql": f'SELECT {metric_sql}, COUNT(*) AS matching_rows FROM "{table_name}"{where_sql}',
+            "explanation": f"Computed {agg_fn} for {', '.join(metrics)} on {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    # 10. Sensible analytical default instead of dumping 100 raw rows
+    if primary_cat and primary_num:
+        return {
+            "sql": (
+                f'SELECT "{primary_cat}", ROUND(SUM("{primary_num}"), 2) AS total_{primary_num}, '
+                f'COUNT(*) AS row_count FROM "{table_name}"{where_sql} '
+                f'GROUP BY "{primary_cat}" ORDER BY total_{primary_num} DESC LIMIT 15'
+            ),
+            "explanation": f"Breakdown of {primary_num} by {primary_cat} in {table_name}.",
+            "source_tables": [table_name],
+        }
+    if primary_cat:
+        return {
+            "sql": (
+                f'SELECT "{primary_cat}", COUNT(*) AS row_count '
+                f'FROM "{table_name}"{where_sql} '
+                f'GROUP BY "{primary_cat}" ORDER BY row_count DESC LIMIT 15'
+            ),
+            "explanation": f"Category distribution for '{primary_cat}' in {table_name}.",
+            "source_tables": [table_name],
+        }
+
+    select_list = ", ".join(f'"{c}"' for c in all_cols[:6])
     return {
-        "sql": f'SELECT {select_list} FROM "{table_name}" LIMIT 100',
-        "explanation": f"Offline demo query selecting sample columns from {table_name}.",
+        "sql": f'SELECT {select_list} FROM "{table_name}"{where_sql} LIMIT 20',
+        "explanation": f"Summary sample from {table_name}.",
         "source_tables": [table_name],
     }
 

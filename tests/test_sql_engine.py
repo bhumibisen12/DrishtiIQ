@@ -245,3 +245,118 @@ def test_query_timeout_interrupts_long_running_query(tmp_path: Path) -> None:
 
     latest = engine.audit_logger.list_entries(limit=1)[0]
     assert latest.status == "execution_failed"
+
+
+def test_offline_chatbot_sql_answers_varied_dataset_questions(tmp_path: Path) -> None:
+    """Offline MockLLM SQL planner answers counts, sums, breakdowns, filters, trends, and nulls."""
+    engine, _ = _setup_analytics_duckdb(tmp_path)
+    llm = MockLLM()
+
+    # 1. Row count (14 months x 2 regions = 28 rows)
+    res_count = engine.ask_and_execute(
+        "How many total rows are in this dataset?", llm_client=llm, dataset_id="sales"
+    )
+    assert len(res_count.dataframe) == 1
+    assert int(res_count.dataframe.iloc[0, 0]) == 28
+
+    # 2. Scalar sum & average
+    res_sum = engine.ask_and_execute("What is total revenue?", llm_client=llm, dataset_id="sales")
+    assert len(res_sum.dataframe) == 1
+    assert float(res_sum.dataframe.iloc[0]["revenue_sum"]) == pytest.approx(21420.0)
+
+    res_avg = engine.ask_and_execute("What is average revenue?", llm_client=llm, dataset_id="sales")
+    assert float(res_avg.dataframe.iloc[0]["revenue_avg"]) == pytest.approx(765.0)
+
+    # 3. Grouped breakdown by dimension
+    res_group = engine.ask_and_execute(
+        "Show total revenue by region", llm_client=llm, dataset_id="sales"
+    )
+    assert set(res_group.dataframe["region"].tolist()) == {"North", "South"}
+    assert "GROUP BY" in res_group.executed_sql.upper()
+
+    # 4. Filtered count & sum
+    res_flt = engine.ask_and_execute(
+        "Total revenue where region = North", llm_client=llm, dataset_id="sales"
+    )
+    assert float(res_flt.dataframe.iloc[0]["revenue_sum"]) == pytest.approx(10640.0)
+
+    # 5. Missing values check
+    res_nulls = engine.ask_and_execute(
+        "Check missing values across columns", llm_client=llm, dataset_id="sales"
+    )
+    assert int(res_nulls.dataframe.iloc[0]["total_rows"]) == 28
+
+    # 6. Monthly trend
+    res_trend = engine.ask_and_execute("Monthly revenue trend", llm_client=llm, dataset_id="sales")
+    assert "DATE_TRUNC" in res_trend.executed_sql.upper()
+    assert len(res_trend.dataframe) == 14
+
+
+def test_ask_analyze_interactive_chatbot_flow(tmp_path: Path) -> None:
+    """Ask & Analyze renders conversational answer, starter chips, schema Q&A, and Clear Chat."""
+    from streamlit.testing.v1 import AppTest
+
+    from drishtiiq.data import ETLResult, TransformPlan, profile_dataframe
+    from drishtiiq.ui.state import build_demo_sales_dataframe
+
+    df = build_demo_sales_dataframe()
+    raw_pq = tmp_path / "demo.parquet"
+    df.to_parquet(raw_pq, index=False)
+    profile = profile_dataframe(df, dataset_name="demo_sales")
+    duckdb_path = tmp_path / "drishtiiq.duckdb"
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(TransformPlan(dataset_name="demo_sales", steps=[]).model_dump_json())
+
+    import duckdb
+
+    with duckdb.connect(str(duckdb_path)) as conn:
+        conn.register("_tmp_df", df)
+        conn.execute("CREATE TABLE analytics_demo_sales AS SELECT * FROM _tmp_df")
+
+    etl_res = ETLResult(
+        dataset_id="demo_sales",
+        raw_parquet_path=raw_pq,
+        clean_parquet_path=raw_pq,
+        analytics_parquet_path=raw_pq,
+        duckdb_path=duckdb_path,
+        duckdb_tables={"analytics": "analytics_demo_sales"},
+        transform_plan_path=plan_path,
+        transformation_log=[],
+        validation_passed=True,
+    )
+
+    at = AppTest.from_string(
+        """
+from drishtiiq.ui.state import init_session_state
+from drishtiiq.ui.pages.ask_analyze import render_ask_page
+init_session_state()
+render_ask_page()
+        """,
+        default_timeout=20,
+    )
+    at.session_state["profile"] = profile
+    at.session_state["raw_parquet_path"] = raw_pq
+    at.session_state["analytics_df"] = df
+    at.session_state["etl_result"] = etl_res
+    at.run()
+    assert not at.exception
+
+    # Click first starter chip -> computes statistical summary (not 100 sample rows)
+    chip0 = next(b for b in at.button if b.key == "btn_ask_chip_0")
+    chip0.click().run()
+    assert not at.exception
+    assert len(at.session_state["chat_history"]) == 1
+    assert len(at.session_state["chat_history"][0]["df"]) == 1
+    assert "total_rows" in at.session_state["chat_history"][0]["df"].columns
+
+    # Ask a column-list question via chat_input
+    at.chat_input[0].set_value("What columns are in this dataset?").run()
+    assert not at.exception
+    assert len(at.session_state["chat_history"]) == 2
+    assert "column" in at.session_state["chat_history"][1]["df"].columns
+
+    # Clear chat button resets chat_history cleanly
+    clear_btn = next(b for b in at.button if b.key == "btn_ask_clear")
+    clear_btn.click().run()
+    assert not at.exception
+    assert len(at.session_state["chat_history"]) == 0
