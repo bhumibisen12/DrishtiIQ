@@ -164,7 +164,7 @@ def render_export_page() -> None:
         )
     with c2:
         pdf_cache_key = (
-            f"v4_a4_bento_desc|{snapshot.spec.model_dump_json()}|"
+            f"v5_a4_bento_page2_desc|{snapshot.spec.model_dump_json()}|"
             f"{snapshot.filter_state.canonical_hash()}|"
             f"{snapshot.page_ids}|{snapshot.include_data_tables}|{snapshot.drill_levels}|"
             f"{snapshot.single_page_a4}|{snapshot.dataset_link}|{snapshot.dataset_description}"

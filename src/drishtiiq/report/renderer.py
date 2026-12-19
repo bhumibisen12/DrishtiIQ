@@ -199,12 +199,15 @@ def build_visual_description(
     data_df: pd.DataFrame | None = None,
     is_empty: bool = False,
 ) -> str:
-    """Build a concise analytical description for any KPI, chart, or summary visual."""
+    """Build a clear analytical explanation of what a KPI, chart, or summary visual represents."""
     explicit = (visual.description or "").strip()
     if explicit:
         return explicit
     if is_empty:
-        return "No records match the currently active filters."
+        return (
+            "No records match the currently active filters, so this visual currently "
+            "displays an empty state."
+        )
 
     ctype = visual.chart_type
     agg_raw = (visual.aggregation or "sum").lower().strip()
@@ -221,31 +224,58 @@ def build_visual_description(
     y_col = visual.y_columns[0] if visual.y_columns else None
     y_label = _clean_field_label(y_col)
     x_label = _clean_field_label(visual.x_column) if visual.x_column else ""
+    group_label = _clean_field_label(visual.group_by) if visual.group_by else ""
 
     if ctype in {"card", "kpi_card"}:
-        delta_note = f" ({kpi_card.delta_display})" if kpi_card and kpi_card.delta_display else ""
-        return f"{agg_word} {y_label} across active records{delta_note}."
+        val_note = f" (current value: {kpi_card.formatted_value})" if kpi_card else ""
+        delta_note = (
+            f", showing {kpi_card.delta_display} vs prior period"
+            if kpi_card and kpi_card.delta_display
+            else ""
+        )
+        return (
+            f"Represents the {agg_word.lower()} {y_label} across active records"
+            f"{val_note}{delta_note}, summarizing headline performance."
+        )
 
     if ctype == "gauge":
-        return f"Tracks {agg_word.lower()} {y_label} against target performance."
+        return (
+            f"Represents {agg_word.lower()} {y_label} tracked against "
+            "target performance thresholds."
+        )
 
     if ctype == "multi_row_card":
         if visual.x_column:
             metrics = ", ".join(_clean_field_label(c) for c in visual.y_columns[:2])
-            return f"Ranked {x_label} performance summary across {metrics} and share."
-        return "Executive snapshot comparing key dataset metrics."
+            return (
+                f"Represents a ranked {x_label} scorecard comparing {metrics} and relative share "
+                "across top-performing segments."
+            )
+        return (
+            "Represents an executive multi-metric summary comparing core dataset KPIs side by side."
+        )
 
     if ctype in {"table", "matrix"}:
-        return f"Summarized {x_label or y_label} breakdown across key metrics."
+        return (
+            f"Represents a summarized {x_label or y_label} breakdown across key analytical "
+            "measures for detailed comparison."
+        )
 
     if ctype in {"line", "area", "stacked_area", "combo", "calendar_heatmap"}:
-        grain_note = f" ({visual.date_grain} grain)" if visual.date_grain else ""
+        grain_note = f" at a {visual.date_grain} grain" if visual.date_grain else ""
+        series_note = f" grouped by {group_label}" if group_label else ""
         if data_df is not None and not data_df.empty and y_col and y_col in data_df.columns:
             num_s = pd.to_numeric(data_df[y_col], errors="coerce").dropna()
             if not num_s.empty:
                 peak = format_kpi_value(float(num_s.max()))
-                return f"Tracks {y_label} over {x_label}{grain_note}; peak reaches {peak}."
-        return f"Tracks {y_label} trend over {x_label}{grain_note}."
+                return (
+                    f"Represents the {agg_word.lower()} {y_label} trend over {x_label}{grain_note}"
+                    f"{series_note}, reaching a peak of {peak}."
+                )
+        return (
+            f"Represents how {agg_word.lower()} {y_label} changes over {x_label}"
+            f"{grain_note}{series_note}."
+        )
 
     if ctype in {
         "bar",
@@ -259,6 +289,12 @@ def build_visual_description(
         "waterfall",
         "pareto",
     }:
+        series_note = f" segmented by {group_label}" if group_label else ""
+        share_or_comp = (
+            "proportional share of"
+            if ctype in {"pie", "donut", "treemap", "sunburst", "stacked_bar_100"}
+            else "comparison of"
+        )
         if (
             data_df is not None
             and not data_df.empty
@@ -272,24 +308,40 @@ def build_visual_description(
             top_val = pd.to_numeric(ranked.iloc[0][y_col], errors="coerce")
             if pd.notna(top_val):
                 return (
-                    f"{agg_word} {y_label} by {x_label}; "
-                    f"{top_name} leads at {format_kpi_value(float(top_val))}."
+                    f"Represents the {share_or_comp} {agg_word.lower()} {y_label} across {x_label}"
+                    f"{series_note}; {top_name} leads at {format_kpi_value(float(top_val))}."
                 )
-        return f"Compares {agg_word.lower()} {y_label} across {x_label}."
+        return (
+            f"Represents the {share_or_comp} {agg_word.lower()} {y_label} across "
+            f"{x_label}{series_note}."
+        )
 
     if ctype in {"scatter", "bubble"}:
-        return f"Examines relationship between {x_label} and {y_label}."
+        size_note = f" (sized by {group_label})" if group_label else ""
+        return (
+            f"Represents the relationship and potential correlation between {x_label} and {y_label}"
+            f"{size_note}."
+        )
 
     if ctype in {"histogram", "box", "violin"}:
-        return f"Shows statistical distribution of {x_label or y_label}."
+        return (
+            f"Represents the statistical distribution, spread, and concentration of "
+            f"{x_label or y_label}."
+        )
 
     if ctype in {"heatmap", "correlation_heatmap"}:
-        return f"Highlights intensity and correlation patterns across {x_label or y_label}."
+        return f"Represents intensity and correlation patterns across {x_label or y_label}."
 
     if ctype == "map":
-        return f"Geographic distribution of {y_label} across {x_label}."
+        return (
+            f"Represents the geographic distribution of {agg_word.lower()} {y_label} "
+            f"across {x_label}."
+        )
 
-    return f"Visualizes {y_label} across {x_label or 'dataset records'}."
+    return (
+        f"Represents {agg_word.lower()} {y_label} broken down across "
+        f"{x_label or 'dataset records'}."
+    )
 
 
 def format_filter_summary(filter_state: FilterState) -> str:

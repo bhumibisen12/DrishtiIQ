@@ -131,12 +131,131 @@ def _render_html_table_block(
     )
 
 
+_CHART_TYPE_LABELS: dict[str, str] = {
+    "card": "KPI Card",
+    "kpi_card": "KPI Card",
+    "gauge": "KPI Gauge",
+    "multi_row_card": "Top Performers Card",
+    "bar": "Bar Chart",
+    "stacked_bar": "Stacked Bar Chart",
+    "stacked_bar_100": "100% Stacked Bar",
+    "line": "Line Chart",
+    "area": "Area Chart",
+    "stacked_area": "Stacked Area Chart",
+    "combo": "Combo Chart",
+    "pie": "Pie Chart",
+    "donut": "Donut Chart",
+    "treemap": "Treemap",
+    "sunburst": "Sunburst",
+    "funnel": "Funnel Chart",
+    "waterfall": "Waterfall Chart",
+    "pareto": "Pareto Chart",
+    "scatter": "Scatter Plot",
+    "bubble": "Bubble Chart",
+    "histogram": "Histogram",
+    "box": "Box Plot",
+    "violin": "Violin Plot",
+    "heatmap": "Heatmap",
+    "correlation_heatmap": "Correlation Heatmap",
+    "calendar_heatmap": "Calendar Heatmap",
+    "table": "Summary Table",
+    "matrix": "Pivot Matrix",
+    "map": "Geographic Map",
+}
+
+
+def _format_visual_fields_meta(item: RenderedSnapshotVisual) -> str:
+    """Build a short human-readable field summary line for a visual guide card."""
+    spec = item.effective_spec
+    parts: list[str] = []
+    agg = (spec.aggregation or "sum").strip().lower()
+    if spec.y_columns:
+        cols = ", ".join(c.replace("_", " ").title() for c in spec.y_columns[:2])
+        parts.append(f"Measure: {agg.upper()}({cols})")
+    if spec.x_column:
+        parts.append(f"Axis / Dimension: {spec.x_column.replace('_', ' ').title()}")
+    if spec.group_by:
+        parts.append(f"Breakdown: {spec.group_by.replace('_', ' ').title()}")
+    return " · ".join(parts)
+
+
+def _render_descriptions_section_html(
+    *,
+    report_heading: str,
+    dataset_desc: str,
+    snapshot: ReportSnapshot,
+    items_with_section: Sequence[tuple[RenderedSnapshotVisual, str]],
+    accent_color: str,
+) -> str:
+    """Render Page 2+ Dashboard & Visual Descriptions section explaining every visual."""
+    if not items_with_section:
+        return ""
+
+    guide_cards: list[str] = []
+    for idx, (item, section_label) in enumerate(items_with_section, start=1):
+        vis_desc = item.description or build_visual_description(
+            item.effective_spec,
+            kpi_card=item.kpi_card,
+            data_df=item.table_df,
+            is_empty=item.is_empty,
+        )
+        type_label = _CHART_TYPE_LABELS.get(
+            item.spec.chart_type, item.spec.chart_type.replace("_", " ").title()
+        )
+        meta_line = _format_visual_fields_meta(item)
+        meta_html = f'<div class="guide-meta">{html.escape(meta_line)}</div>' if meta_line else ""
+        kpi_val_badge = ""
+        if item.spec.chart_type in {"card", "kpi_card"} and item.kpi_card is not None:
+            kpi_val_badge = (
+                f'<span class="guide-value-pill" style="border-color: {accent_color};">'
+                f"{html.escape(item.kpi_card.formatted_value)}</span>"
+            )
+        guide_cards.append(
+            f'<article class="visual-guide-card" '
+            f'data-guide-visual-id="{html.escape(item.spec.visual_id)}">'
+            '<div class="guide-card-top">'
+            f"<h3>{idx}. {html.escape(item.spec.title)}</h3>"
+            '<div class="guide-badges">'
+            f"{kpi_val_badge}"
+            f'<span class="guide-badge guide-type">{html.escape(type_label)}</span>'
+            f'<span class="guide-badge guide-section">{html.escape(section_label)}</span>'
+            "</div>"
+            "</div>"
+            f"{meta_html}"
+            f'<p class="guide-desc">{html.escape(vis_desc)}</p>'
+            "</article>"
+        )
+
+    scope_line = (
+        f"Active Filters Applied: {snapshot.filter_summary}."
+        if snapshot.filter_chips
+        else "Active Scope: Full curated dataset included."
+    )
+    return (
+        '<section class="descriptions-page" data-section="visual-descriptions">'
+        '<header class="descriptions-header">'
+        "<div>"
+        "<h2>Dashboard &amp; Visual Descriptions</h2>"
+        '<p class="descriptions-subtitle">'
+        f"Analytical guide explaining what {html.escape(report_heading)} and each visual represent."
+        "</p>"
+        "</div>"
+        f'<span class="descriptions-count">{len(items_with_section)} Visuals</span>'
+        "</header>"
+        '<div class="descriptions-overview">'
+        f"<strong>Dashboard Overview:</strong> {html.escape(dataset_desc)} "
+        f"{html.escape(scope_line)}"
+        "</div>"
+        f'<div class="visual-guide-grid">{"".join(guide_cards)}</div>'
+        "</section>"
+    )
+
+
 def _render_kpi_card_html(
     item: RenderedSnapshotVisual,
     accent_color: str,
-    desc_text: str,
 ) -> str:
-    """Render a KPI card matching `st.metric` formatting, delta colors, and description."""
+    """Render a clean KPI card matching `st.metric` formatting and delta colors."""
     kpi = item.kpi_card
     val_text = kpi.formatted_value if kpi is not None else "0"
     delta_html = ""
@@ -152,7 +271,6 @@ def _render_kpi_card_html(
         f'<div class="kpi-label">{html.escape(item.spec.title)}</div>'
         f'<div class="kpi-value">{html.escape(val_text)}</div>'
         f"{delta_html}"
-        f'<div class="kpi-desc">{html.escape(desc_text)}</div>'
         "</div>"
     )
 
@@ -233,14 +351,8 @@ def _render_visual_card_html(
         else max(1, min(12, int(item.spec.position.width)))
     )
     vis_title_escaped = html.escape(item.spec.title)
-    vis_desc_text = item.description or build_visual_description(
-        item.effective_spec,
-        kpi_card=item.kpi_card,
-        data_df=item.table_df,
-        is_empty=item.is_empty,
-    )
     if item.spec.chart_type in {"card", "kpi_card"}:
-        inner_html = _render_kpi_card_html(item, accent_color, vis_desc_text)
+        inner_html = _render_kpi_card_html(item, accent_color)
         return (
             '<article class="visual-card kpi-card" '
             f'data-visual-id="{html.escape(item.spec.visual_id)}" '
@@ -290,7 +402,6 @@ def _render_visual_card_html(
         f'data-chart-type="{html.escape(item.spec.chart_type)}" '
         f'style="grid-column: span {span};">'
         f"<h3>{vis_title_escaped}</h3>"
-        f'<p class="visual-desc">{html.escape(vis_desc_text)}</p>'
         f"{inner_body}"
         "</article>"
     )
@@ -349,6 +460,7 @@ def export_html_report(
         has_chips=bool(snapshot.filter_chips),
     )
     page_sections: list[str] = []
+    guide_items: list[tuple[RenderedSnapshotVisual, str]] = []
 
     if is_a4_single:
         all_items: list[RenderedSnapshotVisual] = [
@@ -361,13 +473,14 @@ def export_html_report(
 
         left_cards_html: list[str] = []
         for item in left_items:
+            guide_items.append((item, "Overview Rail"))
             l_card, plotly_embedded = _render_visual_card_html(
                 item,
                 accent_color=theme.accent_color,
                 text_color=theme.text_color,
                 for_pdf=for_pdf,
                 single_page_a4=True,
-                target_chart_height=135 if for_pdf else 180,
+                target_chart_height=145 if for_pdf else 185,
                 plotly_embedded=plotly_embedded,
                 span_override=12,
             )
@@ -395,19 +508,20 @@ def export_html_report(
             row_spans = _normalize_row_spans_to_12(row_items)
             is_kpi_row = all(v.spec.chart_type in {"card", "kpi_card"} for v in row_items)
             if is_kpi_row:
-                row_target_h = 78 if for_pdf else 110
+                row_target_h = 76 if for_pdf else 110
             elif n_chart_rows <= 2:
                 if for_pdf:
-                    row_target_h = 185 if chart_row_idx == 0 else 170
+                    row_target_h = 195 if chart_row_idx == 0 else 180
                 else:
                     row_target_h = 292 if chart_row_idx == 0 else 262
                 chart_row_idx += 1
             else:
-                row_target_h = min(145, fallback_row_h) if for_pdf else fallback_row_h
+                row_target_h = min(155, fallback_row_h) if for_pdf else fallback_row_h
                 chart_row_idx += 1
 
             row_cards: list[str] = []
             for item, span_w in zip(row_items, row_spans, strict=True):
+                guide_items.append((item, "Headline KPI" if is_kpi_row else "Main Dashboard"))
                 c_html, plotly_embedded = _render_visual_card_html(
                     item,
                     accent_color=theme.accent_color,
@@ -447,6 +561,7 @@ def export_html_report(
         for page_idx, rpage in enumerate(rendered_pages, start=1):
             cards_html: list[str] = []
             for item in rpage.visuals:
+                guide_items.append((item, rpage.page.title))
                 card_html, plotly_embedded = _render_visual_card_html(
                     item,
                     accent_color=theme.accent_color,
@@ -473,6 +588,13 @@ def export_html_report(
                 "</section>"
             )
 
+    descriptions_section_html = _render_descriptions_section_html(
+        report_heading=report_heading,
+        dataset_desc=dataset_desc,
+        snapshot=snapshot,
+        items_with_section=guide_items,
+        accent_color=theme.accent_color,
+    )
     sheet_class = "container a4-sheet" if is_a4_single else "container"
     single_a4_attr = "true" if is_a4_single else "false"
     link_attr = html.escape(safe_link)
@@ -644,17 +766,11 @@ def export_html_report(
       page-break-inside: avoid;
     }}
     .visual-card h3 {{
-      margin: 0 0 2px 0;
+      margin: 0 0 4px 0;
       font-size: {card_title_size}px;
       font-weight: {heading_weight};
       color: {theme.text_color};
-      line-height: 1.2;
-    }}
-    .visual-desc {{
-      margin: 0 0 {"3px" if for_pdf else "6px"} 0;
-      font-size: {"9.5px" if for_pdf else "10.5px"};
-      line-height: 1.2;
-      color: {theme.text_color};
+      line-height: 1.25;
     }}
     .kpi-card {{ padding: 0; }}
     .kpi-box {{
@@ -666,14 +782,131 @@ def export_html_report(
       font-size: {max(10 if for_pdf else 11, card_title_size - 2)}px;
       color: {theme.text_color};
       font-weight: 600;
-      margin-bottom: 2px;
+      margin-bottom: 4px;
     }}
-    .kpi-value {{ font-size: {18 if for_pdf else kpi_size}px; font-weight: 700; line-height: 1.1; }}
-    .kpi-delta {{ margin-top: 2px; font-size: 10px; font-weight: 600; }}
-    .kpi-desc {{
-      margin-top: 2px;
-      font-size: {"9px" if for_pdf else "10px"};
-      line-height: 1.2;
+    .kpi-value {{ font-size: {
+        19 if for_pdf else kpi_size
+    }px; font-weight: 700; line-height: 1.15; }}
+    .kpi-delta {{ margin-top: 3px; font-size: 10.5px; font-weight: 600; }}
+    .descriptions-page {{
+      width: {"1030px" if for_pdf else "1600px"};
+      max-width: {"1030px" if for_pdf else "100%"};
+      margin: {"0 auto" if for_pdf else "18px auto 24px auto"};
+      padding: {"10px 12px" if for_pdf else "18px 22px"};
+      background-color: {theme.background};
+      break-before: page;
+      page-break-before: always;
+      {"box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12); border-radius: 6px;" if not for_pdf else ""}
+    }}
+    .descriptions-header {{
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 2px solid {theme.accent_color};
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }}
+    .descriptions-header h2 {{
+      margin: 0;
+      font-size: {title_size}px;
+      font-weight: {heading_weight};
+      color: {theme.text_color};
+    }}
+    .descriptions-subtitle {{
+      margin: 4px 0 0 0;
+      font-size: {body_size}px;
+      color: {theme.text_color};
+    }}
+    .descriptions-count {{
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: {theme.accent_color}18;
+      border: 1px solid {theme.accent_color};
+      color: {theme.accent_color};
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }}
+    .descriptions-overview {{
+      background: {theme.card_background};
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-left: 4px solid {theme.accent_color};
+      border-radius: {theme.border_radius};
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-size: {body_size}px;
+      line-height: 1.4;
+      color: {theme.text_color};
+    }}
+    .visual-guide-grid {{
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      align-items: stretch;
+    }}
+    .visual-guide-card {{
+      background: {theme.card_background};
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-top: 3px solid {theme.accent_color};
+      border-radius: {theme.border_radius};
+      box-shadow: {theme.shadow};
+      padding: {"10px 12px" if for_pdf else "12px 15px"};
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }}
+    .guide-card-top {{
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 4px;
+    }}
+    .guide-card-top h3 {{
+      margin: 0;
+      font-size: {card_title_size}px;
+      font-weight: {heading_weight};
+      color: {theme.text_color};
+      line-height: 1.25;
+    }}
+    .guide-badges {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }}
+    .guide-badge, .guide-value-pill {{
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      color: {theme.text_color};
+      background: rgba(148, 163, 184, 0.16);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+    }}
+    .guide-type {{
+      background: {theme.accent_color}1A;
+      border-color: {theme.accent_color};
+      color: {theme.accent_color};
+    }}
+    .guide-value-pill {{
+      font-weight: 700;
+      background: {theme.card_background};
+    }}
+    .guide-meta {{
+      font-size: 11px;
+      font-weight: 600;
+      color: {theme.text_color};
+      margin-bottom: 5px;
+    }}
+    .guide-desc {{
+      margin: 0;
+      font-size: {body_size}px;
+      line-height: 1.4;
       color: {theme.text_color};
     }}
     .delta-pos {{ color: #16A34A; }}
@@ -708,6 +941,14 @@ def export_html_report(
     .plotly-graph-div {{ width: 100% !important; }}
     @media print {{
       .container, .a4-sheet {{ max-width: none; padding: 0; margin: 0; box-shadow: none; }}
+      .descriptions-page {{
+        max-width: none;
+        margin: 0;
+        padding: 6px 8px;
+        box-shadow: none;
+        break-before: page;
+        page-break-before: always;
+      }}
       .dashboard-page {{ break-after: page; page-break-after: always; margin-bottom: 0; }}
       .dashboard-page:last-of-type, .a4-dashboard {{ break-after: auto; page-break-after: auto; }}
     }}
@@ -717,7 +958,8 @@ def export_html_report(
         if for_pdf
         else (
             ".bento-shell-16x9 { grid-template-columns: 1fr; } "
-            ".visual-card { grid-column: span 12 !important; }"
+            ".visual-card { grid-column: span 12 !important; } "
+            ".visual-guide-grid { grid-template-columns: 1fr; }"
         )
     }
     }}
@@ -740,6 +982,7 @@ def export_html_report(
     {"".join(page_sections)}'''
     }
   </div>
+  {descriptions_section_html}
   <script>
     function fitSingleA4Sheet() {{
       if (document.body.getAttribute("data-single-a4") !== "true") return;

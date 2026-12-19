@@ -413,7 +413,7 @@ def test_single_page_a4_report_header_link_description_and_no_raw_tables(
 
 @pytest.mark.pdf_browser
 def test_single_page_a4_pdf_fits_entire_dashboard_on_one_page(tmp_path: Any) -> None:
-    """Browser-rendered PDF for single_page_a4 dashboard fits strictly on 1 A4 page."""
+    """Browser-rendered PDF puts full dashboard on Page 1 and visual descriptions on Page 2+."""
     df, spec, _ = _build_two_page_sales_fixture()
     csv_path = tmp_path / "demo_sales.csv"
     csv_path.write_text(df.to_csv(index=False), encoding="utf-8")
@@ -431,21 +431,28 @@ def test_single_page_a4_pdf_fits_entire_dashboard_on_one_page(tmp_path: Any) -> 
     pdf_bytes = export_pdf_report(snapshot, rendered_pages)
     assert pdf_bytes.startswith(b"%PDF")
     reader = PdfReader(io.BytesIO(pdf_bytes))
-    assert len(reader.pages) == 1
-    page_text = " ".join((reader.pages[0].extract_text() or "").split())
-    assert "Demo Sales Analytics Report" in page_text
-    assert "Regional sales revenue dataset for executive A4 reporting." in page_text
-    assert "Open Dataset (demo_sales.csv)" in page_text
-    assert "Total Revenue" in page_text
-    assert "Revenue by Region" in page_text
-    assert "Revenue by Channel" in page_text
-    for item in rendered_pages[0].visuals:
+    assert len(reader.pages) >= 2
+
+    page1_text = " ".join((reader.pages[0].extract_text() or "").split())
+    assert "Demo Sales Analytics Report" in page1_text
+    assert "Regional sales revenue dataset for executive A4 reporting." in page1_text
+    assert "Open Dataset (demo_sales.csv)" in page1_text
+    assert "Total Revenue" in page1_text
+    assert "Revenue by Region" in page1_text
+    assert "Revenue by Channel" in page1_text
+    assert "Dashboard & Visual Descriptions" not in page1_text
+
+    desc_pages_text = " ".join((page.extract_text() or "") for page in reader.pages[1:])
+    desc_pages_norm = " ".join(desc_pages_text.split())
+    assert "Dashboard & Visual Descriptions" in desc_pages_norm
+    for item in [it for p in rendered_pages for it in p.visuals]:
+        assert item.spec.title in desc_pages_norm
         if item.description:
-            assert item.description in page_text
+            assert item.description in desc_pages_norm
 
 
 def test_exported_report_mirrors_dashboard_bento_rows_and_full_12_col_widths() -> None:
-    """Exported report matches Dashboard Bento left rail + full 12-col normalized rows."""
+    """Exported report matches Bento rows on Page 1 and puts all visual descriptions on Page 2+."""
     from drishtiiq.report import apply_template, partition_bento_visuals, recommend_charts
 
     df = build_demo_sales_dataframe()
@@ -468,32 +475,37 @@ def test_exported_report_mirrors_dashboard_bento_rows_and_full_12_col_widths() -
     rendered_pages = render_snapshot(snapshot, {"main": df})
     html_text = export_html_report(snapshot, rendered_pages).decode("utf-8")
 
+    # Page 1 (.a4-sheet) remains clean without inline description clutter
+    sheet_part, desc_part = html_text.split('<section class="descriptions-page"', 1)
+    assert 'class="kpi-desc"' not in sheet_part
+    assert 'class="visual-desc"' not in sheet_part
+
     left_specs, _ = partition_bento_visuals(spec.visuals)
-    left_block = html_text.split('<aside class="bento-left-rail">', 1)[1].split("</aside>", 1)[0]
+    left_block = sheet_part.split('<aside class="bento-left-rail">', 1)[1].split("</aside>", 1)[0]
     for l_vis in left_specs:
         assert f'data-visual-id="{l_vis.visual_id}"' in left_block
 
-    main_block = html_text.split('<main class="bento-main-grid', 1)[1].split("</main>", 1)[0]
+    main_block = sheet_part.split('<main class="bento-main-grid', 1)[1].split("</main>", 1)[0]
     row_blocks = main_block.split('<div class="grid-12">')[1:]
     assert len(row_blocks) >= 2
     for row_html in row_blocks:
         spans = [int(m) for m in re.findall(r"grid-column:\s*span\s*(\d+);", row_html)]
         assert sum(spans) == 12
 
-    # Every visual card (both KPI and chart/scorecard) includes a non-empty description
+    # Page 2+ (.descriptions-page) explains every single dashboard visual
     all_visuals = [item for page in rendered_pages for item in page.visuals]
     assert len(all_visuals) >= 7
+    assert "Dashboard &amp; Visual Descriptions" in desc_part
+    assert desc_part.count('class="visual-guide-card"') == len(all_visuals)
     for item in all_visuals:
         assert item.description
-        assert item.description in html_text
-    assert html_text.count('class="kpi-desc"') + html_text.count('class="visual-desc"') == len(
-        all_visuals
-    )
+        assert f'data-guide-visual-id="{item.spec.visual_id}"' in desc_part
+        assert item.description in desc_part
 
 
 @pytest.mark.pdf_browser
 def test_nine_visual_bento_pdf_fits_one_a4_page_with_all_titles_and_descriptions() -> None:
-    """9-visual Bento executive dashboard exports to strictly 1 A4 PDF page with descriptions."""
+    """9-visual Bento dashboard exports Page 1 full dashboard and Page 2+ visual descriptions."""
     from drishtiiq.report import apply_template, recommend_charts
 
     df = build_demo_sales_dataframe()
@@ -518,8 +530,18 @@ def test_nine_visual_bento_pdf_fits_one_a4_page_with_all_titles_and_descriptions
     rendered_pages = render_snapshot(snapshot, {"main": df})
     pdf_bytes = export_pdf_report(snapshot, rendered_pages)
     reader = PdfReader(io.BytesIO(pdf_bytes))
-    assert len(reader.pages) == 1
-    page_text = " ".join((reader.pages[0].extract_text() or "").split())
-    for item in [it for p in rendered_pages for it in p.visuals]:
-        assert item.spec.title in page_text
-        assert item.description in page_text
+    assert len(reader.pages) >= 2
+
+    page1_text = " ".join((reader.pages[0].extract_text() or "").split())
+    assert "Dashboard & Visual Descriptions" not in page1_text
+    all_visuals = [it for p in rendered_pages for it in p.visuals]
+    for item in all_visuals:
+        assert item.spec.title in page1_text
+
+    desc_pages_norm = " ".join(
+        " ".join((page.extract_text() or "").split()) for page in reader.pages[1:]
+    )
+    assert "Dashboard & Visual Descriptions" in desc_pages_norm
+    for item in all_visuals:
+        assert item.spec.title in desc_pages_norm
+        assert item.description in desc_pages_norm
