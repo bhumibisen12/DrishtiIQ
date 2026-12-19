@@ -5,12 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from drishtiiq.logging_setup import get_logger
 from drishtiiq.report.filter_engine import (
@@ -58,6 +60,10 @@ class ReportSnapshot(BaseModel):
     filter_summary: str = Field(default="No active filters (showing all rows)")
     drill_levels: dict[str, int] = Field(default_factory=dict)
     dataset_name: str = Field(default="dataset", min_length=1)
+    dataset_description: str | None = Field(default=None)
+    dataset_link: str | None = Field(default=None)
+    dataset_link_label: str | None = Field(default=None)
+    single_page_a4: bool = Field(default=True)
     source_row_count: int = Field(default=0, ge=0)
     filtered_row_count: int = Field(default=0, ge=0)
     generated_at: str = Field(
@@ -66,6 +72,11 @@ class ReportSnapshot(BaseModel):
     page_ids: list[str] = Field(default_factory=list)
     include_data_tables: bool = Field(default=True)
     table_preview_limit: int = Field(default=100, ge=1)
+
+    @field_validator("dataset_link")
+    @classmethod
+    def _validate_dataset_link(cls, value: str | None) -> str | None:
+        return sanitize_dataset_link(value)
 
 
 @dataclass(frozen=True)
@@ -100,6 +111,77 @@ def format_kpi_delta(delta_pct: float | None) -> str | None:
     if delta_pct is None:
         return None
     return f"{delta_pct:+.1f}% vs prior"
+
+
+_ACRONYM_TOKENS: frozenset[str] = frozenset(
+    {"hr", "ai", "it", "us", "uk", "eu", "id", "kpi", "kpis", "sql", "bi", "roi", "csv"}
+)
+
+
+def format_dataset_report_heading(dataset_name: str) -> str:
+    """Build a clean report heading directly from `dataset_name`."""
+    raw = str(dataset_name or "dataset").strip()
+    stem = Path(raw).stem if "." in raw else raw
+    tokens = [tok for tok in stem.replace("-", " ").replace("_", " ").split() if tok]
+    if not tokens:
+        return "Dataset Analytics Report"
+    formatted = " ".join(
+        tok.upper() if tok.lower() in _ACRONYM_TOKENS else tok.title() for tok in tokens
+    )
+    lowered = formatted.lower()
+    if lowered.endswith("report"):
+        return formatted
+    if "analytics" in lowered:
+        return f"{formatted} Report"
+    return f"{formatted} Analytics Report"
+
+
+def sanitize_dataset_link(raw_link: str | None) -> str | None:
+    """Sanitize an optional dataset link so HTML/PDF exports only emit safe clickable hrefs."""
+    if not raw_link:
+        return None
+    cleaned = raw_link.strip()
+    if not cleaned:
+        return None
+    lowered = cleaned.lower()
+    if lowered.startswith(("javascript:", "vbscript:", "data:")):
+        raise ValueError("Unsafe URL scheme rejected for dataset_link.")
+    if lowered.startswith(("http://", "https://", "file://", "#")):
+        return cleaned
+    candidate = Path(cleaned)
+    if candidate.is_absolute() or candidate.exists():
+        return candidate.resolve().as_uri()
+    return cleaned
+
+
+def build_dataset_description(
+    profile: Any | None = None,
+    understanding: Any | None = None,
+    dataset_name: str = "dataset",
+) -> str:
+    """Build a concise dataset description from AI understanding or deterministic profile."""
+    summary = str(getattr(understanding, "business_summary", "") or "").strip()
+    if summary and not summary.lower().startswith("offline demo interpretation"):
+        return summary
+
+    context = str(getattr(profile, "business_context", "") or "").strip()
+    if context:
+        return context
+
+    if profile is not None:
+        ds_name = str(getattr(profile, "dataset_name", dataset_name) or dataset_name)
+        src_type = str(getattr(profile, "source_type", "dataset") or "dataset").upper()
+        row_count = int(getattr(profile, "row_count", 0) or 0)
+        col_count = int(getattr(profile, "column_count", 0) or 0)
+        cols = [str(getattr(c, "name", c)) for c in (getattr(profile, "columns", None) or [])]
+        preview = ", ".join(cols[:6]) + ("..." if len(cols) > 6 else "")
+        fields_note = f" covering {preview}" if preview else ""
+        return (
+            f"{src_type} dataset '{ds_name}' containing {row_count:,} records across "
+            f"{col_count} columns{fields_note}."
+        )
+
+    return f"Executive analytical overview for the '{dataset_name}' dataset."
 
 
 def format_filter_summary(filter_state: FilterState) -> str:
@@ -169,6 +251,10 @@ def build_report_snapshot(
     filter_state: FilterState | None = None,
     drill_levels: Mapping[str, int] | None = None,
     dataset_name: str | None = None,
+    dataset_description: str | None = None,
+    dataset_link: str | None = None,
+    dataset_link_label: str | None = None,
+    single_page_a4: bool | None = None,
     source_row_count: int | None = None,
     filtered_row_count: int | None = None,
     df: pd.DataFrame | None = None,
@@ -190,8 +276,19 @@ def build_report_snapshot(
     else:
         flt_count = src_count
 
+    resolved_name = dataset_name or spec.dataset_name or "dataset"
     resolved_page_ids = (
         list(page_ids) if page_ids else [p.page_id for p in resolve_snapshot_pages(spec)]
+    )
+    resolved_a4 = single_page_a4 if single_page_a4 is not None else (len(spec.pages) <= 1)
+    resolved_desc = (
+        dataset_description.strip()
+        if isinstance(dataset_description, str) and dataset_description.strip()
+        else (
+            f"Analytical report for dataset '{resolved_name}' ({src_count:,} rows)."
+            if src_count > 0
+            else f"Analytical report for dataset '{resolved_name}'."
+        )
     )
     preview_cap = (
         table_preview_limit if table_preview_limit is not None else get_settings().ui_preview_rows
@@ -202,7 +299,11 @@ def build_report_snapshot(
         filter_chips=chips,
         filter_summary=format_filter_summary(fs),
         drill_levels=dict(drill_levels or {}),
-        dataset_name=dataset_name or spec.dataset_name or "dataset",
+        dataset_name=resolved_name,
+        dataset_description=resolved_desc,
+        dataset_link=dataset_link,
+        dataset_link_label=dataset_link_label,
+        single_page_a4=resolved_a4,
         source_row_count=max(0, int(src_count)),
         filtered_row_count=max(0, int(flt_count)),
         generated_at=generated_at or datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),

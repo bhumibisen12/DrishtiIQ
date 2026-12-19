@@ -161,10 +161,12 @@ def test_html_snapshot_parity_visuals_theme_grid_and_offline() -> None:
     assert len(html_text) > 500_000
     assert html_text.count("Plotly.newPlot") == 2  # bar_region + pie_channel charts
 
-    # 2. Header metadata & static active filter chips
-    assert spec.title in html_text
+    # 2. Clean header: dataset-name heading, clickable dataset link, description & active chips
+    assert "<h1>Demo Sales Analytics Report</h1>" in html_text
     assert "demo_sales" in html_text
-    assert "2026-12-18 23:45:00 UTC" in html_text
+    assert 'class="dataset-link"' in html_text
+    assert 'class="dataset-description"' in html_text
+    assert "Active Filters (Snapshot)" not in html_text
     assert snapshot.filter_chips
     for chip in snapshot.filter_chips:
         assert chip.label in html_text
@@ -356,7 +358,6 @@ def test_pdf_export_fidelity_multipage_titles_and_filters() -> None:
     assert len(reader.pages) >= len(rendered_pages)
 
     full_text = "\n".join(page.extract_text() or "" for page in reader.pages)
-    assert spec.title in full_text
     assert "Executive Summary" in full_text
     assert "Channel Breakdown" in full_text
     for vis in spec.visuals:
@@ -364,3 +365,73 @@ def test_pdf_export_fidelity_multipage_titles_and_filters() -> None:
     assert "North" in full_text
     assert "Direct" in full_text
     assert "demo_sales" in full_text
+    assert "Demo Sales Analytics Report" in full_text
+
+
+def test_single_page_a4_report_header_link_description_and_no_raw_tables(
+    tmp_path: Any,
+) -> None:
+    """Single-page A4 report contains dataset heading, clickable link, description & dashboard."""
+    df, spec, _ = _build_two_page_sales_fixture()
+    csv_path = tmp_path / "demo_sales.csv"
+    csv_path.write_text(df.to_csv(index=False), encoding="utf-8")
+
+    snapshot = build_report_snapshot(
+        spec,
+        dataset_name="demo_sales",
+        dataset_description="Regional sales revenue across channels and categories.",
+        dataset_link=csv_path.resolve().as_uri(),
+        dataset_link_label="Open Dataset (demo_sales.csv)",
+        single_page_a4=True,
+        include_data_tables=False,
+        df=df,
+    )
+    rendered_pages = render_snapshot(snapshot, {"main": df})
+    html_text = export_html_report(snapshot, rendered_pages).decode("utf-8")
+
+    assert 'data-single-a4="true"' in html_text
+    assert "<h1>Demo Sales Analytics Report</h1>" in html_text
+    assert "Regional sales revenue across channels and categories." in html_text
+    assert f'href="{csv_path.resolve().as_uri()}"' in html_text
+    assert "Open Dataset (demo_sales.csv)" in html_text
+    # No raw table rows, no template/theme metadata clutter, no page counters
+    assert 'class="snapshot-table"' not in html_text
+    assert "No active filters" not in html_text
+    assert 'class="page-banner"' not in html_text
+    assert "Rows:" not in html_text
+    assert "Theme:" not in html_text
+    # Dashboard visuals render cleanly on the single A4 canvas
+    assert 'data-visual-id="kpi_rev"' in html_text
+    assert 'data-visual-id="bar_region"' in html_text
+    assert 'data-visual-id="pie_channel"' in html_text
+    assert 'data-visual-id="tbl_sales"' not in html_text
+
+
+@pytest.mark.pdf_browser
+def test_single_page_a4_pdf_fits_entire_dashboard_on_one_page(tmp_path: Any) -> None:
+    """Browser-rendered PDF for single_page_a4 dashboard fits strictly on 1 A4 page."""
+    df, spec, _ = _build_two_page_sales_fixture()
+    csv_path = tmp_path / "demo_sales.csv"
+    csv_path.write_text(df.to_csv(index=False), encoding="utf-8")
+    snapshot = build_report_snapshot(
+        spec,
+        dataset_name="demo_sales",
+        dataset_description="Regional sales revenue dataset for executive A4 reporting.",
+        dataset_link=csv_path.resolve().as_uri(),
+        dataset_link_label="Open Dataset (demo_sales.csv)",
+        single_page_a4=True,
+        include_data_tables=False,
+        df=df,
+    )
+    rendered_pages = render_snapshot(snapshot, {"main": df})
+    pdf_bytes = export_pdf_report(snapshot, rendered_pages)
+    assert pdf_bytes.startswith(b"%PDF")
+    reader = PdfReader(io.BytesIO(pdf_bytes))
+    assert len(reader.pages) == 1
+    page_text = reader.pages[0].extract_text() or ""
+    assert "Demo Sales Analytics Report" in page_text
+    assert "Regional sales revenue dataset for executive A4 reporting." in page_text
+    assert "Open Dataset (demo_sales.csv)" in page_text
+    assert "Total Revenue" in page_text
+    assert "Revenue by Region" in page_text
+    assert "Revenue by Channel" in page_text

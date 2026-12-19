@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import streamlit as st
 
 from drishtiiq.export import (
@@ -16,12 +19,14 @@ from drishtiiq.export import (
 from drishtiiq.logging_setup import get_logger
 from drishtiiq.report import (
     apply_filter_state,
+    build_dataset_description,
     build_fallback_dashboard_spec,
     build_report_snapshot,
     get_dashboard_theme,
     render_snapshot,
     resolve_snapshot_pages,
 )
+from drishtiiq.settings import get_settings
 from drishtiiq.ui.state import (
     get_dashboard_spec,
     get_filter_state,
@@ -59,11 +64,11 @@ def render_export_page() -> None:
     theme = get_dashboard_theme(spec.theme_id)
 
     st.subheader("Export Scope & Options")
-    opt_c1, opt_c2, opt_c3 = st.columns(3)
+    opt_c1, opt_c2 = st.columns(2)
     with opt_c1:
         page_scope = st.radio(
             "Pages to export",
-            options=["All pages", "Current page"],
+            options=["All pages (Single A4)", "Current page"],
             horizontal=True,
             key="exp_page_scope",
         )
@@ -74,14 +79,8 @@ def render_export_page() -> None:
             selected_page_ids = [active_page.page_id]
             st.caption(f"Selected page: **{active_page.title}**")
     with opt_c2:
-        include_tables = st.checkbox(
-            "Include data tables",
-            value=True,
-            key="exp_include_tables",
-        )
-    with opt_c3:
         data_scope = st.radio(
-            "CSV / Parquet / Power BI data",
+            "Linked / Downloadable dataset scope",
             options=["Filtered data", "All data"],
             horizontal=True,
             key="exp_data_scope",
@@ -90,28 +89,48 @@ def render_export_page() -> None:
     filtered_df = apply_filter_state(df, filter_state)
     export_df = filtered_df if data_scope == "Filtered data" else df
 
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", profile.dataset_name).strip("_") or "dataset"
+    settings = get_settings()
+    exports_dir = (
+        settings.analytics_data_dir.parent / "exports"
+        if settings.export_dir == Path("exports")
+        and settings.analytics_data_dir != Path("data/analytics")
+        else settings.export_dir
+    )
+    exports_dir.mkdir(parents=True, exist_ok=True)
+    linked_csv_path = exports_dir / f"{slug}.csv"
+    linked_csv_path.write_bytes(export_csv(export_df))
+    dataset_link_uri = linked_csv_path.resolve().as_uri()
+    dataset_description = build_dataset_description(
+        profile,
+        st.session_state.get("understanding"),
+        profile.dataset_name,
+    )
+
     snapshot = build_report_snapshot(
         spec,
         filter_state=filter_state,
         drill_levels=drill_levels,
         dataset_name=profile.dataset_name,
+        dataset_description=dataset_description,
+        dataset_link=dataset_link_uri,
+        dataset_link_label=f"Open Dataset ({slug}.csv)",
+        single_page_a4=True,
         source_row_count=len(df),
         filtered_row_count=len(filtered_df),
         page_ids=selected_page_ids,
-        include_data_tables=include_tables,
+        include_data_tables=False,
     )
 
     st.info(
-        f"**Theme:** {theme.name} | **Font:** {spec.font_family or theme.font_family} | "
-        f"**Active Filters:** {snapshot.filter_summary} | "
-        f"**Filtered Rows:** {snapshot.filtered_row_count:,} / {snapshot.source_row_count:,}"
+        f"**Dataset Link:** [{snapshot.dataset_link_label}]({dataset_link_uri}) | "
+        f"**Theme:** {theme.name} | **Active Filters:** {snapshot.filter_summary}"
     )
+    st.caption(dataset_description)
 
     query_data = {"main": df, **st.session_state.get("dashboard_query_data", {})}
-    with st.spinner("Building faithful report snapshot..."):
+    with st.spinner("Building A4 report snapshot..."):
         rendered_pages = render_snapshot(snapshot, query_data)
-
-    slug = profile.dataset_name
 
     st.subheader("Report Deliverables")
     c1, c2, c3 = st.columns(3)
@@ -128,7 +147,8 @@ def render_export_page() -> None:
     with c2:
         pdf_cache_key = (
             f"{snapshot.spec.model_dump_json()}|{snapshot.filter_state.canonical_hash()}|"
-            f"{snapshot.page_ids}|{snapshot.include_data_tables}|{snapshot.drill_levels}"
+            f"{snapshot.page_ids}|{snapshot.include_data_tables}|{snapshot.drill_levels}|"
+            f"{snapshot.single_page_a4}|{snapshot.dataset_link}|{snapshot.dataset_description}"
         )
         cached_pdf = st.session_state.get("export_pdf_cache")
         pdf_ready = (

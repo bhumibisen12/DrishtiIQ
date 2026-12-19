@@ -55,7 +55,10 @@ def test_all_export_formats_produce_valid_artifacts() -> None:
     html_bytes = export_html_report(spec, rendered)
     html_text = html_bytes.decode("utf-8")
     assert "<!DOCTYPE html>" in html_text
-    assert spec.title in html_text
+    assert "Sales Analytics Report" in html_text
+    assert 'class="dataset-link"' in html_text
+    assert 'class="dataset-description"' in html_text
+    assert 'data-single-a4="true"' in html_text
     assert "plotly" in html_text.lower()
     assert '<script src="https://cdn.plot.ly' not in html_text.lower()
     assert len(html_text) > 500_000  # bundled offline plotly.js included once

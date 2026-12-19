@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import plotly.graph_objects as go
 
 from drishtiiq.ai.models import KPI, DatasetUnderstanding, SuggestedKPI
 from drishtiiq.data.models import DatasetProfile
@@ -28,8 +29,10 @@ from drishtiiq.report.renderer import (
     ReportSnapshot,
     SnapshotKPIValue,
     build_report_snapshot,
+    format_dataset_report_heading,
     format_kpi_value,
     render_snapshot,
+    sanitize_dataset_link,
 )
 from drishtiiq.report.themes import get_dashboard_theme
 
@@ -146,13 +149,106 @@ def _render_kpi_card_html(item: RenderedSnapshotVisual, accent_color: str) -> st
     )
 
 
+def _compute_a4_chart_height(
+    rendered_pages: Sequence[RenderedSnapshotPage],
+    *,
+    has_chips: bool,
+) -> int:
+    """Compute a compact Plotly figure height so all dashboard rows fit cleanly on one A4 page."""
+    row_groups: dict[tuple[str, int], list[RenderedSnapshotVisual]] = {}
+    for page in rendered_pages:
+        for item in page.visuals:
+            key = (page.page.page_id, int(item.spec.position.row))
+            row_groups.setdefault(key, []).append(item)
+
+    kpi_rows = 0
+    chart_rows = 0
+    for items in row_groups.values():
+        if items and all(v.spec.chart_type in {"card", "kpi_card"} for v in items):
+            kpi_rows += 1
+        else:
+            chart_rows += 1
+
+    if chart_rows <= 0:
+        return 260
+    avail_px = max(180, 610 - (kpi_rows * 78) - (26 if has_chips else 0))
+    overhead_per_row = 38
+    per_chart_h = int((avail_px - chart_rows * overhead_per_row) / chart_rows)
+    return max(135, min(350, per_chart_h))
+
+
+def _render_visual_card_html(
+    item: RenderedSnapshotVisual,
+    *,
+    accent_color: str,
+    text_color: str,
+    for_pdf: bool,
+    single_page_a4: bool,
+    target_chart_height: int,
+    plotly_embedded: bool,
+) -> tuple[str, bool]:
+    """Render a single KPI card, table, or Plotly visual card to HTML."""
+    span = max(1, min(12, int(item.spec.position.width)))
+    vis_title_escaped = html.escape(item.spec.title)
+    if item.spec.chart_type in {"card", "kpi_card"}:
+        inner_html = _render_kpi_card_html(item, accent_color)
+        return (
+            '<article class="visual-card kpi-card" '
+            f'data-visual-id="{html.escape(item.spec.visual_id)}" '
+            f'data-chart-type="{html.escape(item.spec.chart_type)}" '
+            f'style="grid-column: span {span};">{inner_html}</article>'
+        ), plotly_embedded
+
+    if item.is_empty:
+        inner_body = '<div class="empty-notice">No data matches the active filters.</div>'
+    elif item.table_df is not None:
+        inner_body = _render_html_table_block(
+            item.table_df,
+            total_rows=item.total_rows,
+            accent_color=accent_color,
+            text_color=text_color,
+        )
+    elif item.figure is not None:
+        include_js: str | bool = not plotly_embedded
+        plotly_embedded = True
+        fig_cfg = (
+            {"staticPlot": True, "displayModeBar": False, "responsive": True}
+            if for_pdf
+            else {"displayModeBar": True, "responsive": True, "scrollZoom": True}
+        )
+        fig_to_export = go.Figure(item.figure)
+        if single_page_a4:
+            fig_to_export.update_layout(
+                height=target_chart_height,
+                title_text=None,
+                margin={"l": 34, "r": 12, "t": 10, "b": 24},
+            )
+        inner_body = fig_to_export.to_html(
+            full_html=False,
+            include_plotlyjs=include_js,
+            config=fig_cfg,
+        )
+    else:
+        inner_body = '<div class="empty-notice">Visual output unavailable.</div>'
+
+    card_html = (
+        f'<article class="visual-card" data-visual-id="{html.escape(item.spec.visual_id)}" '
+        f'data-chart-type="{html.escape(item.spec.chart_type)}" '
+        f'style="grid-column: span {span};">'
+        f"<h3>{vis_title_escaped}</h3>"
+        f"{inner_body}"
+        "</article>"
+    )
+    return card_html, plotly_embedded
+
+
 def export_html_report(
     snapshot_or_spec: ReportSnapshot | DashboardSpec,
     rendered_or_visuals: Sequence[RenderedSnapshotPage] | Sequence[RenderedVisual],
     *,
     for_pdf: bool = False,
 ) -> bytes:
-    """Render a self-contained offline HTML report faithfully matching the dashboard snapshot."""
+    """Render a clean offline A4 HTML report with heading, link, description, and dashboard."""
     snapshot, rendered_pages = _coerce_legacy_html_inputs(snapshot_or_spec, rendered_or_visuals)
     spec = snapshot.spec
     theme = get_dashboard_theme(spec.theme_id)
@@ -160,105 +256,102 @@ def export_html_report(
     heading_weight = str(theme.title_style.get("font_weight", "700"))
     heading_transform = str(theme.title_style.get("text_transform", "none"))
     heading_spacing = str(theme.title_style.get("letter_spacing", "normal"))
-    title_size = int(theme.font_sizes.get("title", 22))
-    card_title_size = int(theme.font_sizes.get("card_title", 15))
-    kpi_size = int(theme.font_sizes.get("kpi_value", 26))
-    body_size = int(theme.font_sizes.get("body", 13))
-    card_pad = "10px 14px" if spec.density == "compact" else "16px 20px"
-    grid_gap = "10px" if spec.density == "compact" else "16px"
+    title_size = int(theme.font_sizes.get("title", 20))
+    card_title_size = int(theme.font_sizes.get("card_title", 14))
+    kpi_size = int(theme.font_sizes.get("kpi_value", 22))
+    body_size = int(theme.font_sizes.get("body", 12))
+    is_a4_single = bool(snapshot.single_page_a4)
+    card_pad = "8px 12px" if (is_a4_single or spec.density == "compact") else "14px 18px"
+    grid_gap = "8px" if (is_a4_single or spec.density == "compact") else "14px"
 
-    chips_html = (
-        "".join(
+    report_heading = format_dataset_report_heading(snapshot.dataset_name)
+    dataset_desc = (
+        snapshot.dataset_description
+        or f"Analytical report for the '{snapshot.dataset_name}' dataset."
+    )
+    safe_link = sanitize_dataset_link(snapshot.dataset_link) or f"{snapshot.dataset_name}.csv"
+    link_label = snapshot.dataset_link_label or f"Open Dataset ({snapshot.dataset_name})"
+
+    filter_bar_html = ""
+    if snapshot.filter_chips:
+        chips_html = "".join(
             f'<span class="filter-chip">{html.escape(c.label)}</span>'
             for c in snapshot.filter_chips
         )
-        if snapshot.filter_chips
-        else '<span class="filter-chip muted">No active filters (showing all rows)</span>'
-    )
+        filter_bar_html = f'<div class="filter-bar">{chips_html}</div>'
 
     plotly_embedded = False
+    target_chart_h = _compute_a4_chart_height(
+        rendered_pages,
+        has_chips=bool(snapshot.filter_chips),
+    )
     page_sections: list[str] = []
-    total_pages = max(1, len(rendered_pages))
 
-    for page_idx, rpage in enumerate(rendered_pages, start=1):
-        cards_html: list[str] = []
-        for item in rpage.visuals:
-            span = max(1, min(12, int(item.spec.position.width)))
-            vis_title_escaped = html.escape(item.spec.title)
-            if item.spec.chart_type in {"card", "kpi_card"}:
-                inner_html = _render_kpi_card_html(item, theme.accent_color)
-                cards_html.append(
-                    '<article class="visual-card kpi-card" '
-                    f'data-visual-id="{html.escape(item.spec.visual_id)}" '
-                    f'data-chart-type="{html.escape(item.spec.chart_type)}" '
-                    f'style="grid-column: span {span};">{inner_html}</article>'
-                )
-                continue
-
-            if item.is_empty:
-                inner_body = '<div class="empty-notice">No data matches the active filters.</div>'
-            elif item.table_df is not None:
-                inner_body = _render_html_table_block(
-                    item.table_df,
-                    total_rows=item.total_rows,
+    if is_a4_single:
+        all_cards: list[str] = []
+        for rpage in rendered_pages:
+            for item in rpage.visuals:
+                card_html, plotly_embedded = _render_visual_card_html(
+                    item,
                     accent_color=theme.accent_color,
                     text_color=theme.text_color,
+                    for_pdf=for_pdf,
+                    single_page_a4=True,
+                    target_chart_height=target_chart_h,
+                    plotly_embedded=plotly_embedded,
                 )
-            elif item.figure is not None:
-                include_js: str | bool = not plotly_embedded
-                plotly_embedded = True
-                fig_cfg = (
-                    {"staticPlot": True, "displayModeBar": False, "responsive": True}
-                    if for_pdf
-                    else {"displayModeBar": True, "responsive": True, "scrollZoom": True}
+                all_cards.append(card_html)
+        page_body = (
+            f'<div class="grid-12">{"".join(all_cards)}</div>'
+            if all_cards
+            else '<div class="empty-notice">No visuals configured on this dashboard.</div>'
+        )
+        page_sections.append(f'<section class="dashboard-page a4-dashboard">{page_body}</section>')
+    else:
+        total_pages = max(1, len(rendered_pages))
+        for page_idx, rpage in enumerate(rendered_pages, start=1):
+            cards_html: list[str] = []
+            for item in rpage.visuals:
+                card_html, plotly_embedded = _render_visual_card_html(
+                    item,
+                    accent_color=theme.accent_color,
+                    text_color=theme.text_color,
+                    for_pdf=for_pdf,
+                    single_page_a4=False,
+                    target_chart_height=target_chart_h,
+                    plotly_embedded=plotly_embedded,
                 )
-                inner_body = item.figure.to_html(
-                    full_html=False,
-                    include_plotlyjs=include_js,
-                    config=fig_cfg,
-                )
-            else:
-                inner_body = '<div class="empty-notice">Visual output unavailable.</div>'
+                cards_html.append(card_html)
 
-            cards_html.append(
-                f'<article class="visual-card" data-visual-id="{html.escape(item.spec.visual_id)}" '
-                f'data-chart-type="{html.escape(item.spec.chart_type)}" '
-                f'style="grid-column: span {span};">'
-                f"<h3>{vis_title_escaped}</h3>"
-                f"{inner_body}"
-                "</article>"
+            page_body = (
+                f'<div class="grid-12">{"".join(cards_html)}</div>'
+                if cards_html
+                else '<div class="empty-notice">No visuals configured on this page.</div>'
+            )
+            page_sections.append(
+                f'<section class="dashboard-page" data-page-id="{html.escape(rpage.page.page_id)}">'
+                '<div class="page-banner">'
+                f"<h2>{html.escape(rpage.page.title)}</h2>"
+                f'<span class="page-counter">Page {page_idx} of {total_pages}</span>'
+                "</div>"
+                f"{page_body}"
+                "</section>"
             )
 
-        page_body = (
-            f'<div class="grid-12">{"".join(cards_html)}</div>'
-            if cards_html
-            else '<div class="empty-notice">No visuals configured on this page.</div>'
-        )
-        page_sections.append(
-            f'<section class="dashboard-page" data-page-id="{html.escape(rpage.page.page_id)}">'
-            '<div class="page-banner">'
-            f"<h2>{html.escape(rpage.page.title)}</h2>"
-            f'<span class="page-counter">Page {page_idx} of {total_pages}</span>'
-            "</div>"
-            f"{page_body}"
-            "</section>"
-        )
-
-    subtitle_html = f'<p class="subtitle">{html.escape(spec.subtitle)}</p>' if spec.subtitle else ""
-    summary_html = f'<p class="summary">{html.escape(spec.summary)}</p>' if spec.summary else ""
-    rows_label = f"{snapshot.filtered_row_count:,} of {snapshot.source_row_count:,}"
-    theme_label = f"{html.escape(theme.name)} ({html.escape(theme.theme_id)})"
-
+    sheet_class = "container a4-sheet" if is_a4_single else "container"
+    single_a4_attr = "true" if is_a4_single else "false"
+    link_attr = html.escape(safe_link)
+    link_txt = html.escape(link_label)
     document = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{html.escape(spec.title)}</title>
+  <title>{html.escape(report_heading)}</title>
   <style>
     @page {{
       size: A4 landscape;
-      margin: 14mm 10mm 14mm 10mm;
+      margin: 6mm;
     }}
     * {{ box-sizing: border-box; }}
     html, body {{
@@ -272,63 +365,89 @@ def export_html_report(
       print-color-adjust: exact;
     }}
     .container {{
-      max-width: 1360px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: {"12px 16px" if for_pdf else "24px 28px"};
+      padding: {"8px 10px" if for_pdf else "14px 18px"};
+    }}
+    .a4-sheet {{
+      width: 100%;
+      max-width: 297mm;
+      margin: {"0 auto" if for_pdf else "12px auto"};
+      background-color: {theme.background};
+      {"box-shadow: 0 4px 18px rgba(15, 23, 42, 0.10); border-radius: 6px;" if not for_pdf else ""}
     }}
     .report-header {{
       background: {theme.card_background};
       border: 1px solid rgba(148, 163, 184, 0.25);
-      border-left: 6px solid {theme.accent_color};
+      border-left: 5px solid {theme.accent_color};
       border-radius: {theme.border_radius};
       box-shadow: {theme.shadow};
       padding: {card_pad};
       margin-bottom: {grid_gap};
     }}
+    .header-top {{
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }}
     .report-header h1 {{
-      margin: 0 0 6px 0;
+      margin: 0;
       font-size: {title_size}px;
       font-weight: {heading_weight};
       text-transform: {heading_transform};
       letter-spacing: {heading_spacing};
       color: {theme.text_color};
+      line-height: 1.2;
     }}
-    .subtitle {{ margin: 0 0 6px 0; opacity: 0.85; font-size: {body_size + 1}px; }}
-    .summary {{ margin: 0 0 10px 0; opacity: 0.9; }}
-    .meta-row {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
+    .dataset-link {{
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: {theme.accent_color}18;
+      border: 1px solid {theme.accent_color};
+      color: {theme.accent_color};
       font-size: 12px;
-      opacity: 0.85;
-      margin-bottom: 8px;
+      font-weight: 600;
+      text-decoration: none;
+    }}
+    .dataset-link:hover {{
+      text-decoration: underline;
+    }}
+    .dataset-description {{
+      margin: 0;
+      opacity: 0.9;
+      font-size: {body_size}px;
+      line-height: 1.35;
     }}
     .filter-bar {{
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      padding-top: 8px;
+      gap: 6px;
+      margin-top: 6px;
+      padding-top: 6px;
       border-top: 1px solid rgba(148, 163, 184, 0.2);
-      font-size: 12px;
+      font-size: 11px;
     }}
     .filter-chip {{
       display: inline-block;
-      padding: 3px 10px;
+      padding: 2px 8px;
       border-radius: 999px;
       background: {theme.accent_color}22;
       border: 1px solid {theme.accent_color};
       color: {theme.text_color};
       font-weight: 600;
     }}
-    .filter-chip.muted {{
-      border-color: rgba(148, 163, 184, 0.45);
-      background: transparent;
-      font-weight: 400;
-      opacity: 0.8;
-    }}
     .dashboard-page {{
-      margin-bottom: 24px;
+      margin-bottom: 18px;
+    }}
+    .a4-dashboard {{
+      margin-bottom: 0;
     }}
     .page-banner {{
       display: flex;
@@ -340,7 +459,7 @@ def export_html_report(
     }}
     .page-banner h2 {{
       margin: 0;
-      font-size: {card_title_size + 3}px;
+      font-size: {card_title_size + 2}px;
       font-weight: {heading_weight};
       color: {theme.text_color};
     }}
@@ -363,10 +482,11 @@ def export_html_report(
       page-break-inside: avoid;
     }}
     .visual-card h3 {{
-      margin: 0 0 8px 0;
+      margin: 0 0 4px 0;
       font-size: {card_title_size}px;
       font-weight: {heading_weight};
       color: {theme.text_color};
+      line-height: 1.2;
     }}
     .kpi-card {{ padding: 0; }}
     .kpi-box {{
@@ -374,32 +494,32 @@ def export_html_report(
       border-radius: {theme.border_radius};
       height: 100%;
     }}
-    .kpi-label {{ font-size: {card_title_size}px; opacity: 0.85; margin-bottom: 6px; }}
-    .kpi-value {{ font-size: {kpi_size}px; font-weight: 700; line-height: 1.15; }}
-    .kpi-delta {{ margin-top: 6px; font-size: 12px; font-weight: 600; }}
+    .kpi-label {{ font-size: {max(11, card_title_size - 1)}px; opacity: 0.85; margin-bottom: 3px; }}
+    .kpi-value {{ font-size: {kpi_size}px; font-weight: 700; line-height: 1.1; }}
+    .kpi-delta {{ margin-top: 3px; font-size: 11px; font-weight: 600; }}
     .delta-pos {{ color: #16A34A; }}
     .delta-neg {{ color: #DC2626; }}
-    .table-caption {{ font-size: 12px; opacity: 0.78; margin-bottom: 6px; }}
+    .table-caption {{ font-size: 11px; opacity: 0.78; margin-bottom: 4px; }}
     .table-scroll {{ overflow-x: auto; }}
     .snapshot-table {{
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      font-size: 11px;
     }}
     .snapshot-table th {{
       background: {theme.accent_color};
       color: #FFFFFF;
       text-align: left;
-      padding: 6px 8px;
+      padding: 5px 7px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.35);
     }}
     .snapshot-table td {{
-      padding: 5px 8px;
+      padding: 4px 7px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.2);
       color: {theme.text_color};
     }}
     .empty-notice {{
-      padding: 20px;
+      padding: 16px;
       text-align: center;
       border: 1px dashed rgba(148, 163, 184, 0.45);
       border-radius: 6px;
@@ -408,74 +528,60 @@ def export_html_report(
     }}
     .plotly-graph-div {{ width: 100% !important; }}
     @media print {{
-      .container {{ max-width: none; padding: 0; }}
+      .container, .a4-sheet {{ max-width: none; padding: 0; margin: 0; box-shadow: none; }}
       .dashboard-page {{ break-after: page; page-break-after: always; margin-bottom: 0; }}
-      .dashboard-page:last-of-type {{ break-after: auto; page-break-after: auto; }}
+      .dashboard-page:last-of-type, .a4-dashboard {{ break-after: auto; page-break-after: auto; }}
     }}
     @media (max-width: 820px) {{
       .visual-card {{ grid-column: span 12 !important; }}
     }}
   </style>
 </head>
-<body data-theme-id="{html.escape(theme.theme_id)}">
-  <div class="container">
+<body data-theme-id="{html.escape(theme.theme_id)}" data-single-a4="{single_a4_attr}">
+  <div class="{sheet_class}">
     <header class="report-header">
-      <h1>{html.escape(spec.title)}</h1>
-      {subtitle_html}
-      {summary_html}
-      <div class="meta-row">
-        <span><strong>Dataset:</strong> {html.escape(snapshot.dataset_name)}</span>
-        <span><strong>Rows:</strong> {rows_label}</span>
-        <span><strong>Theme:</strong> {theme_label}</span>
-        <span><strong>Generated:</strong> {html.escape(snapshot.generated_at)}</span>
+      <div class="header-top">
+        <h1>{html.escape(report_heading)}</h1>
+        <a class="dataset-link" href="{link_attr}" target="_blank"
+           rel="noopener noreferrer">{link_txt}</a>
       </div>
-      <div class="filter-bar">
-        <strong>Active Filters (Snapshot):</strong> {chips_html}
-      </div>
+      <p class="dataset-description">{html.escape(dataset_desc)}</p>
+      {filter_bar_html}
     </header>
     {"".join(page_sections)}
   </div>
   <script>
-    if (window.Plotly && window.Plotly.Plots) {{
-      window.addEventListener("beforeprint", function () {{
+    function fitSingleA4Sheet() {{
+      if (window.__drishtiiqPlaywrightPdf) return;
+      if (document.body.getAttribute("data-single-a4") !== "true") return;
+      var sheet = document.querySelector(".a4-sheet");
+      if (!sheet) return;
+      sheet.style.zoom = "1";
+      var maxPrintHeight = 736;
+      var h = sheet.scrollHeight;
+      if (h > maxPrintHeight) {{
+        var s = Math.max(0.45, maxPrintHeight / h);
+        sheet.style.zoom = String(s);
+      }}
+    }}
+    window.addEventListener("beforeprint", function () {{
+      if (window.Plotly && window.Plotly.Plots) {{
         document.querySelectorAll(".plotly-graph-div").forEach(function (el) {{
           try {{ window.Plotly.Plots.resize(el); }} catch (e) {{}}
         }});
-      }});
-    }}
+      }}
+      fitSingleA4Sheet();
+    }});
   </script>
 </body>
 </html>"""
 
     total_visuals = sum(len(p.visuals) for p in rendered_pages)
     logger.info(
-        f"Exported faithful HTML report for '{spec.report_id}' "
-        f"({len(rendered_pages)} page(s), {total_visuals} visual(s), theme={theme.theme_id})"
+        f"Exported A4 HTML report for '{snapshot.dataset_name}' "
+        f"({len(rendered_pages)} page(s), {total_visuals} visual(s), single_a4={is_a4_single})"
     )
     return document.encode("utf-8")
-
-
-def _build_pdf_header_footer(snapshot: ReportSnapshot) -> tuple[str, str]:
-    """Return Playwright header and footer HTML templates for A4 landscape PDFs."""
-    title = html.escape(snapshot.spec.title)
-    dataset = html.escape(snapshot.dataset_name)
-    flt = html.escape(snapshot.filter_summary)
-    ts = html.escape(snapshot.generated_at)
-    header_html = (
-        '<div style="width:100%;font-size:8px;color:#475569;padding:0 10mm;'
-        'display:flex;justify-content:space-between;font-family:sans-serif;">'
-        f"<span><strong>{title}</strong> &middot; Source: {dataset}</span>"
-        f"<span>Filters: {flt}</span>"
-        "</div>"
-    )
-    footer_html = (
-        '<div style="width:100%;font-size:8px;color:#475569;padding:0 10mm;'
-        'display:flex;justify-content:space-between;font-family:sans-serif;">'
-        f"<span>Generated: {ts}</span>"
-        '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>'
-        "</div>"
-    )
-    return header_html, footer_html
 
 
 def _find_system_chromium_binary() -> str | None:
@@ -510,7 +616,6 @@ def _render_html_to_pdf_via_playwright(html_text: str, snapshot: ReportSnapshot)
             "Run `pip install playwright && playwright install chromium`."
         ) from exc
 
-    header_tpl, footer_tpl = _build_pdf_header_footer(snapshot)
     result_box: dict[str, Any] = {}
 
     def _worker() -> None:
@@ -545,23 +650,35 @@ def _render_html_to_pdf_via_playwright(html_text: str, snapshot: ReportSnapshot)
                         browser = pw.chromium.launch(**kwargs)
                         page = browser.new_page(viewport={"width": 1122, "height": 794})
                         page.set_content(html_text, wait_until="load")
-                        page.evaluate(
-                            "() => { if (window.Plotly && window.Plotly.Plots) {"
-                            "document.querySelectorAll('.plotly-graph-div').forEach(el => "
-                            "window.Plotly.Plots.resize(el)); } }"
+                        content_h = int(
+                            page.evaluate(
+                                "() => {"
+                                "  window.__drishtiiqPlaywrightPdf = true;"
+                                "  if (window.Plotly && window.Plotly.Plots) {"
+                                "    document.querySelectorAll('.plotly-graph-div').forEach(el => "
+                                "      window.Plotly.Plots.resize(el));"
+                                "  }"
+                                "  const root = document.querySelector('.a4-sheet')"
+                                " || document.body;"
+                                "  return Math.ceil(root.scrollHeight || 0);"
+                                "}"
+                            )
+                            or 0
                         )
+                        pdf_scale = 1.0
+                        if snapshot.single_page_a4 and content_h > 736:
+                            pdf_scale = max(0.45, min(1.0, 732.0 / float(content_h)))
                         pdf_bytes = page.pdf(
                             format="A4",
                             landscape=True,
                             print_background=True,
-                            display_header_footer=True,
-                            header_template=header_tpl,
-                            footer_template=footer_tpl,
+                            display_header_footer=False,
+                            scale=pdf_scale,
                             margin={
-                                "top": "14mm",
-                                "bottom": "14mm",
-                                "left": "10mm",
-                                "right": "10mm",
+                                "top": "6mm",
+                                "bottom": "6mm",
+                                "left": "6mm",
+                                "right": "6mm",
                             },
                         )
                         result_box["pdf"] = bytes(pdf_bytes)
