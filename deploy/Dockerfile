@@ -14,8 +14,8 @@ RUN pip install --upgrade pip \
     && pip install -r requirements.txt
 
 COPY src ./src
+COPY assets ./assets
 COPY .streamlit ./.streamlit
-COPY docs ./docs
 COPY README.md ./
 
 RUN pip install --no-deps . \

@@ -37,7 +37,7 @@ flowchart TD
     VAL --> DUCK[sql_engine/executor.py: DuckDB Timeout + SQLite Audit]
     DUCK --> REP[report: DashboardSpec Validator + Fallback + Plotly Renderer]
     LLM --> REP
-    REP --> UI[ui: 6-Page Streamlit Dashboard]
+    REP --> UI[ui/app.py: Single-File 6-Page Streamlit App & Copilot]
     DUCK --> EXP[export: HTML, PDF, Parquet/CSV, powerbi_package/]
     REP --> EXP
 ```
@@ -48,31 +48,37 @@ flowchart TD
 
 ### Local Python (3.11+)
 
-Recommended clean virtual environment install:
+Recommended clean virtual environment install (**Windows PowerShell**):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+Copy-Item .env.example .env
+python -m pip install --upgrade pip
+python -m pip install -r requirements.lock
+python -m pip install --no-deps -e ".[dev]"
+python -m playwright install chromium
+python -c "import drishtiiq; print(drishtiiq.__file__)"
+python -B -m streamlit run src/drishtiiq/ui/app.py
+```
+
+**macOS / Linux:**
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux:        source .venv/bin/activate
+source .venv/bin/activate
 cp .env.example .env
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-python -c "import drishtiiq; print(drishtiiq.__file__)"
-python -m streamlit run src/drishtiiq/ui/app.py
-```
-
-For reproducible pinned builds, install from `requirements.lock`:
-
-```bash
 python -m pip install -r requirements.lock
-python -m pip install --no-deps -e .
+python -m pip install --no-deps -e ".[dev]"
+python -m playwright install chromium
+python -B -m streamlit run src/drishtiiq/ui/app.py
 ```
 
-To verify all third-party imports under `src/` match `pyproject.toml` and `requirements.txt`:
-
-```bash
-python scripts/check_deps.py
-```
+> **Notes:**
+> - `python -m playwright install chromium` enables pixel-faithful A4 PDF export (or DrishtiIQ falls back to an installed Chrome/Edge browser).
+> - `-B` prevents Python from creating `__pycache__` folders; omit `-B` for standard cached execution.
+> - To verify all third-party imports under `src/` match `pyproject.toml` and `requirements.txt`, run `python scripts/check_deps.py`.
 
 Or via `make`:
 
@@ -82,7 +88,7 @@ make install
 make run
 ```
 
-> **Demo Mode (No API Key Required):** If `DRISHTIIQ_LLM_API_KEY` is unset (or toggled on in the sidebar), DrishtiIQ runs offline using `MockLLM` and a built-in sample sales dataset.
+> **Demo Mode (No API Key Required):** By default (`demo_mode = True`), DrishtiIQ runs offline using `MockLLM` and a built-in sample sales dataset. Set `DRISHTIIQ_LLM_API_KEY` (or `DRISHTIIQ_LLM_PROVIDER=ollama` for local models) in `.env` and toggle Demo Mode OFF in the sidebar for live AI planning.
 
 ### Docker & Docker Compose
 
@@ -109,10 +115,8 @@ Open `http://localhost:8501` in your browser.
 | **2. Understand** | AI-detected business domain, column meanings, quality warnings, and interactive KPI approval/rename controls. |
 | **3. Clean Data** | Editable `TransformPlan` steps & JSON, before/after raw vs. clean preview, and step-level transformation log. |
 | **4. Ask & Analyze** | Natural-language SQL chat over DuckDB analytics tables, expandable generated SQL, and one-click "Add to dashboard". |
-| **5. Dashboard** | Top `st.metric` KPI cards, global date & category slicers, 2-column Plotly chart grid, and layout regeneration. |
-| **6. Export** | One-click downloads for HTML, PDF, `report_spec.json`, Parquet, CSV, and `powerbi_package.zip`. |
-
-*(Add captured PNG screenshots under `docs/screenshots/` once deployed in your target environment.)*
+| **5. Dashboard** | Power BI-style 16:9 Bento layout driven by `DashboardSpec`, KPI cards with deltas, global slicers, chart cross-filtering, drill-down, 8 themes/templates, Pandas verification badge, and AI Copilot panel. |
+| **6. Export** | Page 1 A4 Bento dashboard copy + Page 2+ visual descriptions guide in offline HTML and Chromium PDF, plus `report_spec.json`, Parquet, CSV, and `powerbi_package.zip`. |
 
 ---
 
