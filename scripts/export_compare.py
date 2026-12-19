@@ -31,7 +31,7 @@ from drishtiiq.report import (  # noqa: E402
     get_dashboard_theme,
     render_snapshot,
 )
-from drishtiiq.ui.state import build_demo_sales_dataframe  # noqa: E402
+from drishtiiq.ui.app import build_demo_sales_dataframe  # noqa: E402
 
 
 def _build_repro_inputs() -> tuple[pd.DataFrame, DashboardSpec, FilterState]:

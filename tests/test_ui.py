@@ -54,8 +54,8 @@ def test_multipage_workflow_in_demo_mode(
     # 1. Home -> load sample demo
     at_home = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_home_page
 init_session_state()
 render_home_page()
         """,
@@ -80,8 +80,8 @@ render_home_page()
     # 2. Understand -> analyze + save KPIs
     at_und = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.understand import render_understand_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_understand_page
 init_session_state()
 render_understand_page()
         """,
@@ -99,8 +99,8 @@ render_understand_page()
     # 3. Clean Data -> propose & apply TransformPlan
     at_clean = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.clean_data import render_clean_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_clean_page
 init_session_state()
 render_clean_page()
         """,
@@ -120,8 +120,8 @@ render_clean_page()
     # 4. Ask & Analyze -> chat query + Add to dashboard
     at_ask = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.ask_analyze import render_ask_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_ask_page
 init_session_state()
 render_ask_page()
         """,
@@ -146,8 +146,8 @@ render_ask_page()
     # 5. Dashboard -> rendered strictly from DashboardSpec, Undo/Redo, Save/Load JSON
     at_dash = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,
@@ -201,8 +201,8 @@ render_dashboard_page()
     # 6. Export -> download buttons rendered cleanly
     at_exp = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.export_page import render_export_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_export_page
 init_session_state()
 render_export_page()
         """,

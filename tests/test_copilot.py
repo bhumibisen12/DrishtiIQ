@@ -338,8 +338,8 @@ def test_ui_copilot_docked_panel_chips_confirmation_and_undo() -> None:
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 
 init_session_state()
 render_dashboard_page()

@@ -19,7 +19,7 @@ from drishtiiq.report import (
     VisualPosition,
     VisualSpec,
 )
-from drishtiiq.ui.state import build_demo_sales_dataframe
+from drishtiiq.ui.app import build_demo_sales_dataframe
 from drishtiiq.verification import (
     VerificationResult,
     verify_chart_visual,
@@ -279,8 +279,8 @@ def test_dashboard_on_demand_verify_vs_pandas_button() -> None:
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,

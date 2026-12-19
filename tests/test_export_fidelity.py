@@ -37,7 +37,7 @@ from drishtiiq.report import (
     get_dashboard_theme,
     render_snapshot,
 )
-from drishtiiq.ui.state import build_demo_sales_dataframe
+from drishtiiq.ui.app import build_demo_sales_dataframe
 
 
 def _decode_plotly_array(val: Any) -> list[Any]:
@@ -302,8 +302,8 @@ def test_export_page_ui_options_filtered_data_and_missing_pdf_error(
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.export_page import render_export_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_export_page
 init_session_state()
 render_export_page()
         """,

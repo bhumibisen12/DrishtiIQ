@@ -52,8 +52,8 @@ def test_ask_analyze_dataframe_preview_is_capped_with_full_csv_download(
 
         at = AppTest.from_string(
             """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.ask_analyze import render_ask_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_ask_page
 init_session_state()
 render_ask_page()
             """,
@@ -112,8 +112,8 @@ def test_dashboard_show_data_preview_is_capped_with_full_csv_download(
     get_settings.cache_clear()
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,

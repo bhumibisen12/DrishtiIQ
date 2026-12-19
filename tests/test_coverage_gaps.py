@@ -389,8 +389,8 @@ def test_home_upload_database_form_and_table_switcher(
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_home_page
 init_session_state()
 render_home_page()
         """,
@@ -445,8 +445,8 @@ def test_home_upload_visual_gallery_selection_and_autobuild(
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_home_page
 init_session_state()
 render_home_page()
         """,

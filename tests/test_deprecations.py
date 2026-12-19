@@ -40,8 +40,8 @@ def test_ui_render_emits_no_use_container_width_deprecation_warning(
     with caplog.at_level(logging.WARNING):
         at = AppTest.from_string(
             """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 init_session_state()
 render_dashboard_page()
             """,

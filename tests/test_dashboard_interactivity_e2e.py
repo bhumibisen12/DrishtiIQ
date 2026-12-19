@@ -164,8 +164,8 @@ def test_slicers_cross_filters_and_copilot_stay_synchronized_in_ui() -> None:
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 
 init_session_state()
 render_dashboard_page()
@@ -241,8 +241,8 @@ def test_removing_cross_filter_chip_bumps_plot_generation() -> None:
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 
 init_session_state()
 render_dashboard_page()

@@ -191,8 +191,8 @@ def test_visual_gallery_ui_adds_selected_and_autobuilds_dashboard(
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.home_upload import render_home_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_home_page
 init_session_state()
 render_home_page()
         """,
@@ -239,8 +239,8 @@ def test_analyst_kpi_naming_skips_index_and_builds_single_a4_dashboard_without_d
     # Dashboard page auto-build creates a compact single A4 page with zero raw tables
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,
@@ -278,8 +278,8 @@ def test_bento_executive_dashboard_has_top7_horizontal_area_and_scorecard() -> N
     profile = profile_dataframe(df, dataset_name="sales_bento", source_type="csv")
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.dashboard import render_dashboard_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_dashboard_page
 init_session_state()
 render_dashboard_page()
         """,

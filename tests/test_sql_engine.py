@@ -297,7 +297,7 @@ def test_ask_analyze_interactive_chatbot_flow(tmp_path: Path) -> None:
     from streamlit.testing.v1 import AppTest
 
     from drishtiiq.data import ETLResult, TransformPlan, profile_dataframe
-    from drishtiiq.ui.state import build_demo_sales_dataframe
+    from drishtiiq.ui.app import build_demo_sales_dataframe
 
     df = build_demo_sales_dataframe()
     raw_pq = tmp_path / "demo.parquet"
@@ -327,8 +327,8 @@ def test_ask_analyze_interactive_chatbot_flow(tmp_path: Path) -> None:
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.ask_analyze import render_ask_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_ask_page
 init_session_state()
 render_ask_page()
         """,
@@ -402,8 +402,8 @@ def test_ask_analyze_handles_columns_name_and_skips_column_0_as_metric(tmp_path:
 
     at = AppTest.from_string(
         """
-from drishtiiq.ui.state import init_session_state
-from drishtiiq.ui.pages.ask_analyze import render_ask_page
+from drishtiiq.ui.app import init_session_state
+from drishtiiq.ui.app import render_ask_page
 init_session_state()
 render_ask_page()
         """,
