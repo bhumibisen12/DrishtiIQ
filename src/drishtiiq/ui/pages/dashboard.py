@@ -9,7 +9,6 @@ from html import escape as html_escape
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from drishtiiq.report import (
@@ -31,7 +30,6 @@ from drishtiiq.report import (
     build_filtered_duckdb_sql,
     build_report_snapshot,
     build_visual_sql,
-    compatible_chart_types,
     compute_kpi_period_delta,
     design_dashboard,
     extract_selection_values,
@@ -73,14 +71,6 @@ from drishtiiq.ui.state import (
 from drishtiiq.verification import VerificationResult, verify_chart_visual
 
 logger = get_logger(__name__)
-
-_SIZE_TO_WIDTH: dict[str, tuple[int, str, str]] = {
-    "S": (4, "sm", "third"),
-    "M": (6, "md", "half"),
-    "L": (8, "lg", "half"),
-    "Full": (12, "full", "full"),
-}
-_WIDTH_TO_SIZE_LABEL: dict[int, str] = {4: "S", 6: "M", 8: "L", 12: "Full"}
 
 
 _FONT_OPTIONS: list[str] = [
@@ -434,65 +424,13 @@ def _cached_filtered_dataframe(
     return apply_filter_state(_fallback_df, state, exclude_source_visual_id=exclude_vid)
 
 
-def _reflow_grid_preserving_widths(visuals: list[VisualSpec]) -> list[VisualSpec]:
-    """Recompute `(row, col)` positions sequentially while preserving each visual's width."""
-    positioned: list[VisualSpec] = []
-    current_row = 0
-    current_col = 0
-    for vis in visuals:
-        width = max(1, min(12, vis.position.width))
-        height = vis.position.height
-        if current_col + width > 12:
-            current_row += 1
-            current_col = 0
-        pos = VisualPosition(row=current_row, col=current_col, width=width, height=height)
-        positioned.append(vis.model_copy(update={"position": pos}))
-        current_col += width
-        if current_col >= 12:
-            current_row += 1
-            current_col = 0
-    return positioned
-
-
 def _update_single_visual_in_spec(
     spec: DashboardSpec,
     updated_vis: VisualSpec,
-    *,
-    reflow: bool = False,
 ) -> None:
     """Replace `updated_vis` inside `DashboardSpec` and push to undo history."""
     new_visuals = [updated_vis if v.visual_id == updated_vis.visual_id else v for v in spec.visuals]
-    if reflow:
-        new_visuals = _reflow_grid_preserving_widths(new_visuals)
     set_dashboard_spec(spec.model_copy(update={"visuals": new_visuals}), record_history=True)
-
-
-def _move_visual(spec: DashboardSpec, visual_id: str, direction: int) -> None:
-    """Reorder a visual earlier (`-1`) or later (`+1`) in `DashboardSpec`."""
-    visuals = list(spec.visuals)
-    idx = next((i for i, v in enumerate(visuals) if v.visual_id == visual_id), None)
-    if idx is None:
-        return
-    new_idx = idx + direction
-    if not 0 <= new_idx < len(visuals):
-        return
-    visuals[idx], visuals[new_idx] = visuals[new_idx], visuals[idx]
-    reflowed = _reflow_grid_preserving_widths(visuals)
-    set_dashboard_spec(spec.model_copy(update={"visuals": reflowed}), record_history=True)
-
-
-def _remove_visual(spec: DashboardSpec, visual_id: str) -> None:
-    """Remove a visual from `DashboardSpec` (recoverable via Undo)."""
-    remaining = [v for v in spec.visuals if v.visual_id != visual_id]
-    reflowed = _reflow_grid_preserving_widths(remaining)
-    new_pages = [
-        p.model_copy(update={"visual_ids": [vid for vid in p.visual_ids if vid != visual_id]})
-        for p in spec.pages
-    ]
-    set_dashboard_spec(
-        spec.model_copy(update={"visuals": reflowed, "pages": new_pages}),
-        record_history=True,
-    )
 
 
 def _clear_widget_keys_for_chip(chip: FilterChip) -> None:
@@ -803,9 +741,14 @@ def _generate_or_refresh_dashboard(df: pd.DataFrame, dataset_name: str) -> None:
         st.session_state["report_used_fallback"] = used_fallback
 
 
-def _render_toolbar(spec: DashboardSpec, df: pd.DataFrame, dataset_name: str) -> DashboardSpec:
-    """Render spec controls (Undo/Redo, Save/Load JSON, Regenerate, Copilot toggle)."""
-    c_undo, c_redo, c_regen, c_cop = st.columns([1, 1, 1.8, 1.2])
+def _render_toolbar(
+    spec: DashboardSpec,
+    df: pd.DataFrame,
+    profile: DatasetProfile,
+    query_data_map: dict[str, pd.DataFrame],
+) -> DashboardSpec:
+    """Render a single-row toolbar (Undo, Redo, Regenerate, Save/Load popover, Copilot popover)."""
+    c_undo, c_redo, c_regen, c_sl, c_cop = st.columns([0.9, 0.9, 1.5, 1.2, 1.2], gap="small")
     with c_undo:
         if st.button(
             "Undo",
@@ -826,64 +769,44 @@ def _render_toolbar(spec: DashboardSpec, df: pd.DataFrame, dataset_name: str) ->
             st.rerun()
     with c_regen:
         if st.button("Regenerate Layout", width="stretch", key="btn_regen_dashboard"):
-            _generate_or_refresh_dashboard(df, dataset_name)
+            _generate_or_refresh_dashboard(df, profile.dataset_name)
             st.rerun()
-    with c_cop:
-        is_open = bool(st.session_state.get("copilot_open", True))
-        label = "Hide Copilot" if is_open else "🤖 Copilot"
-        if st.button(label, width="stretch", key="btn_toggle_copilot"):
-            st.session_state["copilot_open"] = not is_open
-            st.rerun()
+    with c_sl, st.popover("💾 Save / Load", width="stretch"):
+        save_name = st.text_input(
+            "Dashboard filename",
+            value=spec.report_id,
+            key="dash_save_name",
+        )
+        if st.button("Save JSON", key="btn_save_dashboard_json"):
+            try:
+                saved_path = save_dashboard_spec(spec, name=save_name)
+                st.success(f"Saved to `{saved_path}`")
+            except DashboardValidationError as exc:
+                logger.warning(f"Dashboard save error: {exc}")
+                st.error(f"Save failed: {exc}")
 
-    with st.expander("Save / Load DashboardSpec JSON (`data/dashboards/`)"):
-        s_col, l_col = st.columns(2)
-        with s_col:
-            save_name = st.text_input(
-                "Dashboard filename",
-                value=spec.report_id,
-                key="dash_save_name",
+        saved_names = list_saved_dashboards()
+        if saved_names:
+            chosen_name = st.selectbox(
+                "Saved dashboards",
+                options=saved_names,
+                key="dash_load_select",
             )
-            if st.button("Save JSON", key="btn_save_dashboard_json"):
+            if st.button("Load JSON", key="btn_load_dashboard_json"):
                 try:
-                    saved_path = save_dashboard_spec(spec, name=save_name)
-                    st.success(f"Saved to `{saved_path}`")
-                except DashboardValidationError as exc:
-                    logger.warning(f"Dashboard save error: {exc}")
-                    st.error(f"Save failed: {exc}")
-
-        with l_col:
-            saved_names = list_saved_dashboards()
-            if saved_names:
-                chosen_name = st.selectbox(
-                    "Saved dashboards",
-                    options=saved_names,
-                    key="dash_load_select",
-                )
-                if st.button("Load JSON", key="btn_load_dashboard_json"):
-                    try:
-                        loaded = load_dashboard_spec(chosen_name)
-                        query_data = {
-                            "main": df,
-                            **st.session_state.get("dashboard_query_data", {}),
-                        }
-                        validated = validate_dashboard_spec(loaded, query_data)
-                        set_dashboard_spec(validated, record_history=True)
-                        st.rerun()
-                    except (DashboardValidationError, FileNotFoundError) as exc:
-                        logger.warning(f"Dashboard load validation failed: {exc}")
-                        st.error(f"Could not load dashboard: {exc}")
-            else:
-                st.caption("No saved dashboards in `data/dashboards/` yet.")
+                    loaded = load_dashboard_spec(chosen_name)
+                    validated = validate_dashboard_spec(loaded, query_data_map)
+                    set_dashboard_spec(validated, record_history=True)
+                    st.rerun()
+                except (DashboardValidationError, FileNotFoundError) as exc:
+                    logger.warning(f"Dashboard load validation failed: {exc}")
+                    st.error(f"Could not load dashboard: {exc}")
+        else:
+            st.caption("No saved dashboards in `data/dashboards/` yet.")
+    with c_cop, st.popover("🤖 Copilot", width="stretch"):
+        render_copilot_panel(spec, df, profile, query_data_map)
 
     return get_dashboard_spec() or spec
-
-
-def _try_render_png_bytes(fig: go.Figure) -> bytes | None:
-    """Render server-side PNG if `kaleido` is installed; otherwise return None."""
-    try:
-        return fig.to_image(format="png")
-    except Exception:
-        return None
 
 
 def _render_visual_controls(
@@ -891,11 +814,9 @@ def _render_visual_controls(
     vis: VisualSpec,
     effective_vis: VisualSpec,
     scoped_df: pd.DataFrame,
-    fig: go.Figure,
     analytics_table: str | None,
-    is_expanded: bool,
 ) -> None:
-    """Render per-visual drill buttons and toolbar (type, data, SQL, PNG/CSV, resize, remove)."""
+    """Render minimal drill controls (when drillable) and on-demand verification blocks."""
     show_data_set: set[str] = st.session_state.get("dashboard_show_data", set())
     show_sql_set: set[str] = st.session_state.get("dashboard_show_sql", set())
     verifications: dict[str, tuple[str, VerificationResult]] = st.session_state.setdefault(
@@ -903,7 +824,6 @@ def _render_visual_controls(
     )
     drill_levels: dict[str, int] = st.session_state.get("dashboard_drill_levels", {})
 
-    # Drill-up / Drill-down buttons (Date grain or categorical drill_path)
     is_date_axis = bool(
         vis.date_grain
         or (
@@ -917,15 +837,15 @@ def _render_visual_controls(
     )
     valid_cat_drill = [c for c in vis.interactions.drill_path if c in scoped_df.columns]
 
-    ctrl_cols = st.columns([1.1, 1.1, 1.1, 1.2])
     if is_date_axis:
+        d_cols = st.columns([1, 1, 2])
         curr_grain = vis.date_grain or "month"
         g_idx = DATE_DRILL_HIERARCHY.index(curr_grain) if curr_grain in DATE_DRILL_HIERARCHY else 2
-        if ctrl_cols[0].button("⬆ Drill Up", disabled=g_idx <= 0, key=f"du_{vis.visual_id}"):
+        if d_cols[0].button("⬆ Drill Up", disabled=g_idx <= 0, key=f"du_{vis.visual_id}"):
             next_vis = vis.model_copy(update={"date_grain": DATE_DRILL_HIERARCHY[g_idx - 1]})
             _update_single_visual_in_spec(spec, next_vis)
             st.rerun()
-        if ctrl_cols[1].button(
+        if d_cols[1].button(
             "⬇ Drill Down",
             disabled=g_idx >= len(DATE_DRILL_HIERARCHY) - 1,
             key=f"dd_{vis.visual_id}",
@@ -934,130 +854,19 @@ def _render_visual_controls(
             _update_single_visual_in_spec(spec, next_vis)
             st.rerun()
     elif len(valid_cat_drill) >= 2:
+        d_cols = st.columns([1, 1, 2])
         curr_lvl = min(drill_levels.get(vis.visual_id, 0), len(valid_cat_drill) - 1)
-        if ctrl_cols[0].button("⬆ Drill Up", disabled=curr_lvl <= 0, key=f"du_{vis.visual_id}"):
+        if d_cols[0].button("⬆ Drill Up", disabled=curr_lvl <= 0, key=f"du_{vis.visual_id}"):
             drill_levels[vis.visual_id] = curr_lvl - 1
             st.session_state["dashboard_drill_levels"] = drill_levels
             st.rerun()
-        if ctrl_cols[1].button(
+        if d_cols[1].button(
             "⬇ Drill Down",
             disabled=curr_lvl >= len(valid_cat_drill) - 1,
             key=f"dd_{vis.visual_id}",
         ):
             drill_levels[vis.visual_id] = curr_lvl + 1
             st.session_state["dashboard_drill_levels"] = drill_levels
-            st.rerun()
-
-    if is_expanded:
-        if ctrl_cols[2].button("Collapse", key=f"col_{vis.visual_id}"):
-            st.session_state["dashboard_expanded_visual_id"] = None
-            st.rerun()
-    elif ctrl_cols[2].button("Expand", key=f"exp_{vis.visual_id}"):
-        st.session_state["dashboard_expanded_visual_id"] = vis.visual_id
-        st.rerun()
-
-    with ctrl_cols[3].popover("⚙ Tools"):
-        ctrl_last: dict[str, str] = st.session_state.setdefault("_vis_ctrl_last_vals", {})
-        c_key = f"ctype_{vis.visual_id}"
-        if (
-            c_key in ctrl_last
-            and ctrl_last[c_key] != vis.chart_type
-            and st.session_state.get(c_key) == ctrl_last[c_key]
-        ):
-            st.session_state[c_key] = vis.chart_type
-        ctrl_last[c_key] = vis.chart_type
-
-        curr_size = _WIDTH_TO_SIZE_LABEL.get(vis.position.width, "M")
-        s_key = f"sz_{vis.visual_id}"
-        if (
-            s_key in ctrl_last
-            and ctrl_last[s_key] != curr_size
-            and st.session_state.get(s_key) == ctrl_last[s_key]
-        ):
-            st.session_state[s_key] = curr_size
-        ctrl_last[s_key] = curr_size
-
-        compat = compatible_chart_types(effective_vis, scoped_df)
-        if vis.chart_type not in compat:
-            compat = [vis.chart_type, *compat]
-        curr_type_idx = compat.index(vis.chart_type)
-        new_type = st.selectbox(
-            "Chart type",
-            options=compat,
-            index=curr_type_idx,
-            key=c_key,
-        )
-        if new_type != vis.chart_type:
-            _update_single_visual_in_spec(spec, vis.model_copy(update={"chart_type": new_type}))
-            st.rerun()
-
-        new_size = st.radio(
-            "Width",
-            options=["S", "M", "L", "Full"],
-            index=["S", "M", "L", "Full"].index(curr_size),
-            horizontal=True,
-            key=s_key,
-        )
-        if new_size != curr_size:
-            new_w, new_sz, new_lw = _SIZE_TO_WIDTH[new_size]
-            updated_pos = vis.position.model_copy(update={"width": new_w})
-            _update_single_visual_in_spec(
-                spec,
-                vis.model_copy(
-                    update={"position": updated_pos, "size": new_sz, "layout_width": new_lw}
-                ),
-                reflow=True,
-            )
-            st.rerun()
-
-        r1, r2 = st.columns(2)
-        if r1.button("⬅ Move Up", key=f"mv_up_{vis.visual_id}"):
-            _move_visual(spec, vis.visual_id, -1)
-            st.rerun()
-        if r2.button("➡ Move Down", key=f"mv_dn_{vis.visual_id}"):
-            _move_visual(spec, vis.visual_id, 1)
-            st.rerun()
-
-        t1, t2 = st.columns(2)
-        if t1.button("Show Data", key=f"sdata_{vis.visual_id}"):
-            if vis.visual_id in show_data_set:
-                show_data_set.remove(vis.visual_id)
-            else:
-                show_data_set.add(vis.visual_id)
-            st.session_state["dashboard_show_data"] = show_data_set
-            st.rerun()
-        if t2.button("View SQL", key=f"ssql_{vis.visual_id}"):
-            if vis.visual_id in show_sql_set:
-                show_sql_set.remove(vis.visual_id)
-            else:
-                show_sql_set.add(vis.visual_id)
-            st.session_state["dashboard_show_sql"] = show_sql_set
-            st.rerun()
-
-        vis_df = prepare_visual_data(effective_vis, scoped_df)
-        st.download_button(
-            "Download CSV",
-            data=vis_df.to_csv(index=False).encode("utf-8"),
-            file_name=f"{vis.visual_id}.csv",
-            mime="text/csv",
-            key=f"dl_csv_{vis.visual_id}",
-        )
-        png_bytes = _try_render_png_bytes(fig)
-        if png_bytes is not None:
-            st.download_button(
-                "Download PNG",
-                data=png_bytes,
-                file_name=f"{vis.visual_id}.png",
-                mime="image/png",
-                key=f"dl_png_{vis.visual_id}",
-            )
-        else:
-            st.caption(
-                "PNG export: use the camera icon on the chart toolbar (or install `kaleido`)."
-            )
-
-        if st.button("Remove Visual", type="secondary", key=f"rm_{vis.visual_id}"):
-            _remove_visual(spec, vis.visual_id)
             st.rerun()
 
     if vis.visual_id in show_data_set:
@@ -1148,18 +957,11 @@ def render_dashboard_page() -> None:
     }
     spec = _render_appearance_sidebar(spec, profile, base_query_data)
     _apply_theme_css(spec)
-    spec = _render_toolbar(spec, df, profile.dataset_name)
+    spec = _render_toolbar(spec, df, profile, base_query_data)
     if st.session_state.get("report_used_fallback"):
         st.info("Using deterministic fallback DashboardSpec to guarantee field and chart validity.")
 
-    if st.session_state.get("copilot_open", True):
-        dash_col, copilot_col = st.columns([3.4, 1.15], gap="small")
-        with dash_col:
-            _render_dashboard_canvas(spec, df)
-        with copilot_col:
-            render_copilot_panel(spec, df, profile, base_query_data)
-    else:
-        _render_dashboard_canvas(spec, df)
+    _render_dashboard_canvas(spec, df)
 
 
 def _render_single_visual_tile(
@@ -1227,7 +1029,7 @@ def _render_single_visual_tile(
             height_override=height_override,
         )
         plotly_cfg = {
-            "displayModeBar": True,
+            "displayModeBar": "hover",
             "scrollZoom": True,
             "toImageButtonOptions": {"format": "png", "filename": vis.visual_id},
         }
@@ -1272,9 +1074,7 @@ def _render_single_visual_tile(
             vis,
             effective_vis,
             scoped_df,
-            fig,
             analytics_table,
-            is_expanded=(expanded_id == vis.visual_id),
         )
 
 

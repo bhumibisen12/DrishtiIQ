@@ -174,34 +174,17 @@ render_dashboard_page()
     assert not at_dash.exception
     assert at_dash.session_state["dashboard_filter_state"].to_active_chips() == []
 
-    # Per-visual Expand / Collapse controls
-    expand_btn = next(b for b in at_dash.button if (b.key or "").startswith("exp_"))
-    expand_btn.click().run()
-    assert not at_dash.exception
-    assert at_dash.session_state["dashboard_expanded_visual_id"] is not None
-    next(b for b in at_dash.button if (b.key or "").startswith("col_")).click().run()
-    assert not at_dash.exception
-    assert at_dash.session_state["dashboard_expanded_visual_id"] is None
+    # Clean Power BI cards expose zero Expand / Tools clutter buttons
+    assert not any((b.key or "").startswith("exp_") for b in at_dash.button)
+    assert not any("Tools" in (b.label or "") for b in at_dash.button)
 
-    # Drill-down / Drill-up on date axis + Show Data + View SQL + Width resize + Remove/Undo
+    # Drill-down / Drill-up on date axis
     dd_btn = next(b for b in at_dash.button if (b.key or "").startswith("dd_") and not b.disabled)
     dd_btn.click().run()
     assert not at_dash.exception
     du_btn = next(b for b in at_dash.button if (b.key or "").startswith("du_") and not b.disabled)
     du_btn.click().run()
     assert not at_dash.exception
-
-    next(b for b in at_dash.button if (b.key or "").startswith("sdata_")).click().run()
-    assert not at_dash.exception
-    next(b for b in at_dash.button if (b.key or "").startswith("ssql_")).click().run()
-    assert not at_dash.exception
-
-    before_count = len(at_dash.session_state["dashboard_spec"].visuals)
-    next(b for b in at_dash.button if (b.key or "").startswith("rm_")).click().run()
-    assert not at_dash.exception
-    assert len(at_dash.session_state["dashboard_spec"].visuals) == before_count - 1
-    next(b for b in at_dash.button if b.key == "btn_dash_undo").click().run()
-    assert len(at_dash.session_state["dashboard_spec"].visuals) == before_count
 
     # Regenerate Layout pushes old spec onto undo stack; Undo restores it
     prev_title = at_dash.session_state["dashboard_spec"].title
