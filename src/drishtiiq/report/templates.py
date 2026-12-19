@@ -102,7 +102,12 @@ def list_templates() -> list[DashboardTemplate]:
     return list(DASHBOARD_TEMPLATES.values())
 
 
-def _score_candidate_for_slot(rec: ChartRecommendation, slot: TemplateSlot) -> int:
+def _score_candidate_for_slot(
+    rec: ChartRecommendation,
+    slot: TemplateSlot,
+    *,
+    used_x_cols: set[str] | None = None,
+) -> int:
     """Compute a deterministic match score between a recommender chart and a template slot."""
     score = rec.score
     ctype = rec.visual.chart_type
@@ -111,15 +116,27 @@ def _score_candidate_for_slot(rec: ChartRecommendation, slot: TemplateSlot) -> i
         score += 1000 - pref_idx * 50
     elif rec.category == slot.role:
         score += 300
-    elif (slot.role == "kpi" and ctype in {"card", "kpi_card", "gauge", "multi_row_card"}) or (
-        slot.role == "table" and ctype in {"table", "matrix"}
-    ):
+    elif (
+        slot.role == "kpi"
+        and (
+            ctype in {"card", "kpi_card", "gauge"}
+            or (ctype == "multi_row_card" and not rec.visual.x_column)
+        )
+    ) or (slot.role == "table" and ctype in {"table", "matrix"}):
         score += 250
 
     if slot.role == "scorecard" and ctype == "multi_row_card" and rec.visual.x_column:
         score += 400
     if slot.slot_id.startswith("top") and rec.visual.top_n is not None:
         score += 350
+
+    if (
+        used_x_cols is not None
+        and rec.visual.x_column
+        and slot.role not in {"kpi", "scorecard"}
+        and rec.visual.x_column not in used_x_cols
+    ):
+        score += 150
 
     if slot.column_hints:
         referenced = " ".join(
@@ -166,6 +183,7 @@ def apply_template(
         )
 
     used_indices: set[int] = set()
+    used_x_cols: set[str] = set()
     slotted_visuals: list[VisualSpec] = []
     built_pages: list[ReportPage] = []
 
@@ -178,9 +196,14 @@ def apply_template(
 
             best_idx, best_rec = max(
                 available,
-                key=lambda pair: (_score_candidate_for_slot(pair[1], slot), -pair[0]),
+                key=lambda pair: (
+                    _score_candidate_for_slot(pair[1], slot, used_x_cols=used_x_cols),
+                    -pair[0],
+                ),
             )
             used_indices.add(best_idx)
+            if best_rec.visual.x_column and slot.role not in {"kpi", "scorecard"}:
+                used_x_cols.add(best_rec.visual.x_column)
 
             size_val, layout_w = _width_to_presets(slot.width)
             pos = VisualPosition(

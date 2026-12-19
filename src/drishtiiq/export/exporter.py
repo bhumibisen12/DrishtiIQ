@@ -267,10 +267,15 @@ def _render_visual_card_html(
         )
         fig_to_export = go.Figure(item.figure)
         if single_page_a4:
+            if for_pdf and item.spec.chart_type in {"multi_row_card", "table", "matrix"}:
+                fig_to_export.update_traces(
+                    header={"height": 18, "font": {"size": 9}},
+                    cells={"height": 15, "font": {"size": 9}},
+                )
             fig_to_export.update_layout(
                 height=target_chart_height,
                 title_text=None,
-                margin={"l": 34, "r": 12, "t": 10, "b": 24},
+                margin={"l": 34, "r": 12, "t": 6 if for_pdf else 10, "b": 18 if for_pdf else 24},
             )
         inner_body = fig_to_export.to_html(
             full_html=False,
@@ -311,8 +316,16 @@ def export_html_report(
     kpi_size = int(theme.font_sizes.get("kpi_value", 22))
     body_size = int(theme.font_sizes.get("body", 12))
     is_a4_single = bool(snapshot.single_page_a4)
-    card_pad = "8px 12px" if (is_a4_single or spec.density == "compact") else "14px 18px"
-    grid_gap = "8px" if (is_a4_single or spec.density == "compact") else "14px"
+    card_pad = (
+        "6px 9px"
+        if for_pdf and is_a4_single
+        else ("8px 12px" if (is_a4_single or spec.density == "compact") else "14px 18px")
+    )
+    grid_gap = (
+        "6px"
+        if for_pdf and is_a4_single
+        else ("8px" if (is_a4_single or spec.density == "compact") else "14px")
+    )
 
     report_heading = format_dataset_report_heading(snapshot.dataset_name)
     dataset_desc = (
@@ -354,7 +367,7 @@ def export_html_report(
                 text_color=theme.text_color,
                 for_pdf=for_pdf,
                 single_page_a4=True,
-                target_chart_height=180,
+                target_chart_height=135 if for_pdf else 180,
                 plotly_embedded=plotly_embedded,
                 span_override=12,
             )
@@ -382,12 +395,15 @@ def export_html_report(
             row_spans = _normalize_row_spans_to_12(row_items)
             is_kpi_row = all(v.spec.chart_type in {"card", "kpi_card"} for v in row_items)
             if is_kpi_row:
-                row_target_h = 110
+                row_target_h = 78 if for_pdf else 110
             elif n_chart_rows <= 2:
-                row_target_h = 292 if chart_row_idx == 0 else 262
+                if for_pdf:
+                    row_target_h = 185 if chart_row_idx == 0 else 170
+                else:
+                    row_target_h = 292 if chart_row_idx == 0 else 262
                 chart_row_idx += 1
             else:
-                row_target_h = fallback_row_h
+                row_target_h = min(145, fallback_row_h) if for_pdf else fallback_row_h
                 chart_row_idx += 1
 
             row_cards: list[str] = []
@@ -470,7 +486,7 @@ def export_html_report(
   <style>
     @page {{
       size: A4 landscape;
-      margin: 6mm;
+      margin: 5mm;
     }}
     * {{ box-sizing: border-box; }}
     html, body {{
@@ -489,19 +505,19 @@ def export_html_report(
       padding: {"8px 10px" if for_pdf else "14px 18px"};
     }}
     .a4-sheet {{
-      width: 1600px;
-      max-width: 1600px;
-      min-height: 900px;
-      aspect-ratio: 16 / 9;
+      width: {"1030px" if for_pdf else "1600px"};
+      max-width: {"1030px" if for_pdf else "100%"};
+      min-height: {"0" if for_pdf else "900px"};
+      aspect-ratio: {"auto" if for_pdf else "16 / 9"};
       margin: {"0 auto" if for_pdf else "12px auto"};
-      padding: 14px 18px;
+      padding: {"6px 8px" if for_pdf else "14px 18px"};
       background-color: {theme.background};
       {"box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12); border-radius: 6px;" if not for_pdf else ""}
     }}
     .bento-shell-16x9 {{
       display: grid;
-      grid-template-columns: 320px minmax(0, 1fr);
-      gap: 10px;
+      grid-template-columns: {"230px minmax(0, 1fr)" if for_pdf else "320px minmax(0, 1fr)"};
+      gap: {"8px" if for_pdf else "10px"};
       align-items: start;
       width: 100%;
     }}
@@ -635,9 +651,9 @@ def export_html_report(
       line-height: 1.2;
     }}
     .visual-desc {{
-      margin: 0 0 6px 0;
-      font-size: 10.5px;
-      line-height: 1.25;
+      margin: 0 0 {"3px" if for_pdf else "6px"} 0;
+      font-size: {"9.5px" if for_pdf else "10.5px"};
+      line-height: 1.2;
       color: {theme.text_color};
     }}
     .kpi-card {{ padding: 0; }}
@@ -647,17 +663,17 @@ def export_html_report(
       height: 100%;
     }}
     .kpi-label {{
-      font-size: {max(11, card_title_size - 1)}px;
+      font-size: {max(10 if for_pdf else 11, card_title_size - 2)}px;
       color: {theme.text_color};
       font-weight: 600;
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }}
-    .kpi-value {{ font-size: {kpi_size}px; font-weight: 700; line-height: 1.1; }}
-    .kpi-delta {{ margin-top: 3px; font-size: 11px; font-weight: 600; }}
+    .kpi-value {{ font-size: {18 if for_pdf else kpi_size}px; font-weight: 700; line-height: 1.1; }}
+    .kpi-delta {{ margin-top: 2px; font-size: 10px; font-weight: 600; }}
     .kpi-desc {{
-      margin-top: 4px;
-      font-size: 10px;
-      line-height: 1.25;
+      margin-top: 2px;
+      font-size: {"9px" if for_pdf else "10px"};
+      line-height: 1.2;
       color: {theme.text_color};
     }}
     .delta-pos {{ color: #16A34A; }}
@@ -695,9 +711,15 @@ def export_html_report(
       .dashboard-page {{ break-after: page; page-break-after: always; margin-bottom: 0; }}
       .dashboard-page:last-of-type, .a4-dashboard {{ break-after: auto; page-break-after: auto; }}
     }}
-    @media (max-width: 820px) {{
-      .bento-shell-16x9 {{ grid-template-columns: 1fr; }}
-      .visual-card {{ grid-column: span 12 !important; }}
+    @media screen and (max-width: 820px) {{
+      {
+        ""
+        if for_pdf
+        else (
+            ".bento-shell-16x9 { grid-template-columns: 1fr; } "
+            ".visual-card { grid-column: span 12 !important; }"
+        )
+    }
     }}
   </style>
 </head>
@@ -720,15 +742,21 @@ def export_html_report(
   </div>
   <script>
     function fitSingleA4Sheet() {{
-      if (window.__drishtiiqPlaywrightPdf) return;
       if (document.body.getAttribute("data-single-a4") !== "true") return;
       var sheet = document.querySelector(".a4-sheet");
       if (!sheet) return;
       sheet.style.zoom = "1";
-      var scaleW = 1070 / 1600;
-      var scaleH = 736 / Math.max(900, sheet.scrollHeight || 900);
-      sheet.style.zoom = String(Math.max(0.45, Math.min(scaleW, scaleH)));
+      var h = sheet.scrollHeight || 0;
+      var w = sheet.scrollWidth || 0;
+      var s = 1;
+      if (w > 1020) s = Math.min(s, 1020 / w);
+      if (h > 640) s = Math.min(s, 640 / h);
+      if (s < 1) sheet.style.zoom = String(Math.max(0.50, s));
     }}
+    window.addEventListener("load", function () {{
+      fitSingleA4Sheet();
+      setTimeout(fitSingleA4Sheet, 150);
+    }});
     window.addEventListener("beforeprint", function () {{
       if (window.Plotly && window.Plotly.Plots) {{
         document.querySelectorAll(".plotly-graph-div").forEach(function (el) {{
@@ -814,43 +842,32 @@ def _render_html_to_pdf_via_playwright(html_text: str, snapshot: ReportSnapshot)
                     try:
                         browser = pw.chromium.launch(**kwargs)
                         vp = (
-                            {"width": 1600, "height": 900}
+                            {"width": 1080, "height": 760}
                             if snapshot.single_page_a4
                             else {"width": 1122, "height": 794}
                         )
                         page = browser.new_page(viewport=vp)
                         page.set_content(html_text, wait_until="load")
-                        content_h = int(
-                            page.evaluate(
-                                "() => {"
-                                "  window.__drishtiiqPlaywrightPdf = true;"
-                                "  if (window.Plotly && window.Plotly.Plots) {"
-                                "    document.querySelectorAll('.plotly-graph-div').forEach(el => "
-                                "      window.Plotly.Plots.resize(el));"
-                                "  }"
-                                "  const root = document.querySelector('.a4-sheet')"
-                                " || document.body;"
-                                "  return Math.ceil(root.scrollHeight || 0);"
-                                "}"
-                            )
-                            or 0
+                        page.evaluate(
+                            "() => {"
+                            "  if (window.Plotly && window.Plotly.Plots) {"
+                            "    document.querySelectorAll('.plotly-graph-div').forEach(el => "
+                            "      window.Plotly.Plots.resize(el));"
+                            "  }"
+                            "  if (typeof fitSingleA4Sheet === 'function') { fitSingleA4Sheet(); }"
+                            "}"
                         )
-                        pdf_scale = 1.0
-                        if snapshot.single_page_a4:
-                            scale_w = 1070.0 / 1600.0
-                            scale_h = 734.0 / float(max(900, content_h))
-                            pdf_scale = max(0.45, min(scale_w, scale_h))
                         pdf_bytes = page.pdf(
                             format="A4",
                             landscape=True,
                             print_background=True,
                             display_header_footer=False,
-                            scale=pdf_scale,
+                            scale=1.0,
                             margin={
-                                "top": "6mm",
-                                "bottom": "6mm",
-                                "left": "6mm",
-                                "right": "6mm",
+                                "top": "5mm",
+                                "bottom": "5mm",
+                                "left": "5mm",
+                                "right": "5mm",
                             },
                         )
                         result_box["pdf"] = bytes(pdf_bytes)
@@ -895,6 +912,7 @@ def _render_html_to_pdf_via_cli(html_text: str, executable: str) -> bytes:
             "--headless=new",
             "--disable-gpu",
             "--no-sandbox",
+            "--window-size=1600,900",
             "--no-pdf-header-footer",
             f"--user-data-dir={profile_dir}",
             f"--print-to-pdf={pdf_path}",

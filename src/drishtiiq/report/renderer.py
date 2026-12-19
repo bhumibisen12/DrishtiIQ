@@ -308,8 +308,9 @@ def apply_drill_to_visual(
     """Apply active categorical `drill_path` level to `visual.x_column` deterministically."""
     cols = set(available_columns)
     valid_cat_drill = [c for c in visual.interactions.drill_path if c in cols]
-    if len(valid_cat_drill) >= 2 and visual.x_column:
-        raw_lvl = (drill_levels or {}).get(visual.visual_id, 0)
+    if len(valid_cat_drill) >= 2 and visual.x_column and visual.x_column in valid_cat_drill:
+        default_lvl = valid_cat_drill.index(visual.x_column)
+        raw_lvl = (drill_levels or {}).get(visual.visual_id, default_lvl)
         lvl = max(0, min(int(raw_lvl), len(valid_cat_drill) - 1))
         return visual.model_copy(update={"x_column": valid_cat_drill[lvl]})
     return visual
@@ -488,7 +489,17 @@ def _aggregate_for_chart(df: pd.DataFrame, visual: VisualSpec) -> pd.DataFrame:
             rest = working.iloc[visual.top_n :]
             other_row: dict[str, object] = {visual.x_column: "Other"}
             for y_col in visual.y_columns:
-                other_row[y_col] = float(pd.to_numeric(rest[y_col], errors="coerce").sum())
+                rest_vals = pd.to_numeric(rest[y_col], errors="coerce").dropna()
+                if rest_vals.empty:
+                    other_row[y_col] = 0.0
+                elif agg_func == "mean":
+                    other_row[y_col] = float(rest_vals.mean())
+                elif agg_func == "min":
+                    other_row[y_col] = float(rest_vals.min())
+                elif agg_func == "max":
+                    other_row[y_col] = float(rest_vals.max())
+                else:
+                    other_row[y_col] = float(rest_vals.sum())
             working = pd.concat([top_part, pd.DataFrame([other_row])], ignore_index=True)
         else:
             working = working.head(visual.top_n)

@@ -489,3 +489,37 @@ def test_exported_report_mirrors_dashboard_bento_rows_and_full_12_col_widths() -
     assert html_text.count('class="kpi-desc"') + html_text.count('class="visual-desc"') == len(
         all_visuals
     )
+
+
+@pytest.mark.pdf_browser
+def test_nine_visual_bento_pdf_fits_one_a4_page_with_all_titles_and_descriptions() -> None:
+    """9-visual Bento executive dashboard exports to strictly 1 A4 PDF page with descriptions."""
+    from drishtiiq.report import apply_template, recommend_charts
+
+    df = build_demo_sales_dataframe()
+    profile = profile_dataframe(df, dataset_name="demo_sales", source_type="csv")
+    spec = apply_template(
+        "executive_summary",
+        profile,
+        recommend_charts(profile, query_id="main"),
+        query_id="main",
+        theme_id="powerbi_classic",
+    )
+    snapshot = build_report_snapshot(
+        spec,
+        dataset_name="demo_sales",
+        dataset_description="Executive sales performance across regions and channels.",
+        dataset_link="https://example.com/demo_sales.csv",
+        dataset_link_label="Open Dataset (demo_sales.csv)",
+        single_page_a4=True,
+        include_data_tables=False,
+        df=df,
+    )
+    rendered_pages = render_snapshot(snapshot, {"main": df})
+    pdf_bytes = export_pdf_report(snapshot, rendered_pages)
+    reader = PdfReader(io.BytesIO(pdf_bytes))
+    assert len(reader.pages) == 1
+    page_text = " ".join((reader.pages[0].extract_text() or "").split())
+    for item in [it for p in rendered_pages for it in p.visuals]:
+        assert item.spec.title in page_text
+        assert item.description in page_text

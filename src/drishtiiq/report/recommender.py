@@ -155,6 +155,7 @@ def _add_candidate(
         visual.x_column,
         tuple(visual.y_columns),
         visual.color_column,
+        visual.aggregation or "",
     )
     if dedup_key in seen_keys:
         return
@@ -222,14 +223,70 @@ def recommend_charts(
             reason=f"Analyst {kpi_agg.upper()} KPI for '{clean_m}'.",
         )
 
+    if len(measures) == 1:
+        sole_m = measures[0]
+        clean_sm = format_business_title(sole_m.name)
+        _add_candidate(
+            candidates,
+            seen,
+            visual=VisualSpec(
+                visual_id=f"rec_card_max_{sole_m.name}",
+                title=f"Peak {clean_sm}",
+                chart_type="card",
+                query_id=query_id,
+                y_columns=[sole_m.name],
+                aggregation="max",
+                size="sm",
+                layout_width="third",
+            ),
+            score=88,
+            category="kpi",
+            reason=f"Maximum observed '{clean_sm}' KPI.",
+        )
+        _add_candidate(
+            candidates,
+            seen,
+            visual=VisualSpec(
+                visual_id=f"rec_card_min_{sole_m.name}",
+                title=f"Lowest {clean_sm}",
+                chart_type="card",
+                query_id=query_id,
+                y_columns=[sole_m.name],
+                aggregation="min",
+                size="sm",
+                layout_width="third",
+            ),
+            score=86,
+            category="kpi",
+            reason=f"Minimum observed '{clean_sm}' KPI.",
+        )
+
     if len(measures) < 3:
         count_dim = (
-            low_cats[0]
-            if low_cats
-            else (high_cats[0] if high_cats else (dates[0] if dates else None))
+            high_cats[0]
+            if high_cats
+            else (low_cats[0] if low_cats else (dates[0] if dates else None))
         )
         if count_dim is not None:
             clean_d = format_business_title(count_dim.name)
+            if (count_dim.unique_count or 0) > 1:
+                _add_candidate(
+                    candidates,
+                    seen,
+                    visual=VisualSpec(
+                        visual_id=f"rec_card_uniq_{count_dim.name}",
+                        title=f"Unique {clean_d} Count",
+                        chart_type="card",
+                        query_id=query_id,
+                        y_columns=[count_dim.name],
+                        aggregation="count_distinct",
+                        size="sm",
+                        layout_width="third",
+                    ),
+                    score=87,
+                    category="kpi",
+                    reason=f"Distinct '{clean_d}' count KPI.",
+                )
             _add_candidate(
                 candidates,
                 seen,
@@ -243,28 +300,10 @@ def recommend_charts(
                     size="sm",
                     layout_width="third",
                 ),
-                score=84,
+                score=83,
                 category="kpi",
                 reason=f"Record volume KPI across '{clean_d}'.",
             )
-            if (count_dim.unique_count or 0) > 1:
-                _add_candidate(
-                    candidates,
-                    seen,
-                    visual=VisualSpec(
-                        visual_id=f"rec_card_uniq_{count_dim.name}",
-                        title=f"Active {clean_d} Count",
-                        chart_type="card",
-                        query_id=query_id,
-                        y_columns=[count_dim.name],
-                        aggregation="count_distinct",
-                        size="sm",
-                        layout_width="third",
-                    ),
-                    score=83,
-                    category="kpi",
-                    reason=f"Distinct '{clean_d}' count KPI.",
-                )
 
     scorecard_cats = high_cats if high_cats else low_cats
     if measures and scorecard_cats:
@@ -450,7 +489,8 @@ def recommend_charts(
         for c_idx, cat in enumerate(low_cats[:3]):
             m = measures[0]
             uniq = cat.unique_count or 0
-            drill = [c.name for c in low_cats[:2]] if len(low_cats) >= 2 else []
+            other_cat = next((c.name for c in low_cats if c.name != cat.name), None)
+            drill = [cat.name, other_cat] if other_cat else []
 
             b_agg, b_prefix = infer_analyst_aggregation(m.name)
             clean_m = format_business_title(m.name)

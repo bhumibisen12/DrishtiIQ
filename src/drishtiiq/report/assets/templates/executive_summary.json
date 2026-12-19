@@ -15,7 +15,7 @@
         { "slot_id": "kpi_1", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 0, "width": 3, "height": 2, "column_hints": ["revenue", "sales", "price", "salary", "sessions", "actual"] },
         { "slot_id": "kpi_2", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 3, "width": 3, "height": 2, "column_hints": ["profit", "rating", "discount", "conversions", "score", "budget"] },
         { "slot_id": "kpi_3", "role": "kpi", "preferred_types": ["card", "gauge"], "row": 0, "col": 6, "width": 3, "height": 2, "column_hints": ["units", "quantity", "tenure", "bounce", "ram"] },
-        { "slot_id": "kpi_4", "role": "kpi", "preferred_types": ["gauge", "card", "multi_row_card"], "row": 0, "col": 9, "width": 3, "height": 2, "column_hints": [] },
+        { "slot_id": "kpi_4", "role": "kpi", "preferred_types": ["gauge", "card"], "row": 0, "col": 9, "width": 3, "height": 2, "column_hints": [] },
         { "slot_id": "trend_1", "role": "trend", "preferred_types": ["area", "stacked_area", "line", "combo"], "row": 1, "col": 0, "width": 7, "height": 3, "column_hints": ["date", "revenue", "sales", "price", "sessions", "salary"] },
         { "slot_id": "col_1", "role": "breakdown", "preferred_types": ["bar", "stacked_bar", "combo"], "row": 1, "col": 7, "width": 5, "height": 3, "column_hints": ["date", "region", "channel", "brand", "department"] },
         { "slot_id": "top_1", "role": "breakdown", "preferred_types": ["bar", "funnel", "treemap"], "row": 2, "col": 0, "width": 4, "height": 3, "column_hints": ["product", "brand", "client", "customer", "city", "category"] },
