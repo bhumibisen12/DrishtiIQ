@@ -142,12 +142,42 @@ def _render_kpi_card_html(item: RenderedSnapshotVisual, accent_color: str) -> st
             f'<div class="kpi-delta {delta_cls}">{arrow} {html.escape(kpi.delta_display)}</div>'
         )
     return (
-        f'<div class="kpi-box" style="border-left: 4px solid {accent_color};">'
+        f'<div class="kpi-box" style="border-top: 3px solid {accent_color};">'
         f'<div class="kpi-label">{html.escape(item.spec.title)}</div>'
         f'<div class="kpi-value">{html.escape(val_text)}</div>'
         f"{delta_html}"
         "</div>"
     )
+
+
+def _normalize_row_spans_to_12(row_items: Sequence[RenderedSnapshotVisual]) -> list[int]:
+    """Scale a row's column widths to fill all 12 CSS grid columns like `st.columns`."""
+    if not row_items:
+        return []
+    raw_widths = [max(1, min(12, int(it.spec.position.width))) for it in row_items]
+    total_w = sum(raw_widths)
+    if total_w == 12:
+        return raw_widths
+    if total_w <= 0:
+        even = max(1, 12 // len(raw_widths))
+        spans = [even] * len(raw_widths)
+        spans[-1] += 12 - sum(spans)
+        return spans
+
+    scaled = [max(1, (w * 12) // total_w) for w in raw_widths]
+    diff = 12 - sum(scaled)
+    idx = 0
+    while diff > 0:
+        scaled[idx % len(scaled)] += 1
+        diff -= 1
+        idx += 1
+    while diff < 0:
+        pos = idx % len(scaled)
+        if scaled[pos] > 1:
+            scaled[pos] -= 1
+            diff += 1
+        idx += 1
+    return scaled
 
 
 def _compute_a4_chart_height(
@@ -187,9 +217,14 @@ def _render_visual_card_html(
     single_page_a4: bool,
     target_chart_height: int,
     plotly_embedded: bool,
+    span_override: int | None = None,
 ) -> tuple[str, bool]:
     """Render a single KPI card, table, or Plotly visual card to HTML."""
-    span = max(1, min(12, int(item.spec.position.width)))
+    span = (
+        span_override
+        if span_override is not None
+        else max(1, min(12, int(item.spec.position.width)))
+    )
     vis_title_escaped = html.escape(item.spec.title)
     if item.spec.chart_type in {"card", "kpi_card"}:
         inner_html = _render_kpi_card_html(item, accent_color)
@@ -215,7 +250,7 @@ def _render_visual_card_html(
         fig_cfg = (
             {"staticPlot": True, "displayModeBar": False, "responsive": True}
             if for_pdf
-            else {"displayModeBar": True, "responsive": True, "scrollZoom": True}
+            else {"displayModeBar": "hover", "responsive": True, "scrollZoom": True}
         )
         fig_to_export = go.Figure(item.figure)
         if single_page_a4:
@@ -305,8 +340,9 @@ def export_html_report(
                 text_color=theme.text_color,
                 for_pdf=for_pdf,
                 single_page_a4=True,
-                target_chart_height=195,
+                target_chart_height=200,
                 plotly_embedded=plotly_embedded,
+                span_override=12,
             )
             left_cards_html.append(l_card)
 
@@ -323,21 +359,34 @@ def export_html_report(
         n_chart_rows = max(1, len(non_kpi_rows))
         has_kpi_row = len(non_kpi_rows) < len(sorted_row_keys)
         avail_main_h = 840 - (110 if has_kpi_row else 0)
-        row_h_budget = max(190, min(360, int((avail_main_h - n_chart_rows * 44) / n_chart_rows)))
+        fallback_row_h = max(180, min(330, int((avail_main_h - n_chart_rows * 44) / n_chart_rows)))
 
         main_row_blocks: list[str] = []
+        chart_row_idx = 0
         for rk in sorted_row_keys:
             row_items = sorted(main_rows[rk], key=lambda it: it.spec.position.col)
+            row_spans = _normalize_row_spans_to_12(row_items)
+            is_kpi_row = all(v.spec.chart_type in {"card", "kpi_card"} for v in row_items)
+            if is_kpi_row:
+                row_target_h = 110
+            elif n_chart_rows <= 2:
+                row_target_h = 315 if chart_row_idx == 0 else 285
+                chart_row_idx += 1
+            else:
+                row_target_h = fallback_row_h
+                chart_row_idx += 1
+
             row_cards: list[str] = []
-            for item in row_items:
+            for item, span_w in zip(row_items, row_spans, strict=True):
                 c_html, plotly_embedded = _render_visual_card_html(
                     item,
                     accent_color=theme.accent_color,
                     text_color=theme.text_color,
                     for_pdf=for_pdf,
                     single_page_a4=True,
-                    target_chart_height=row_h_budget,
+                    target_chart_height=row_target_h,
                     plotly_embedded=plotly_embedded,
+                    span_override=span_w,
                 )
                 row_cards.append(c_html)
             main_row_blocks.append(f'<div class="grid-12">{"".join(row_cards)}</div>')

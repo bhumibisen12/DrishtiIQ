@@ -439,3 +439,40 @@ def test_single_page_a4_pdf_fits_entire_dashboard_on_one_page(tmp_path: Any) -> 
     assert "Total Revenue" in page_text
     assert "Revenue by Region" in page_text
     assert "Revenue by Channel" in page_text
+
+
+def test_exported_report_mirrors_dashboard_bento_rows_and_full_12_col_widths() -> None:
+    """Exported report matches Dashboard Bento left rail + full 12-col normalized rows."""
+    from drishtiiq.report import apply_template, partition_bento_visuals, recommend_charts
+
+    df = build_demo_sales_dataframe()
+    profile = profile_dataframe(df, dataset_name="demo_sales", source_type="csv")
+    recs = recommend_charts(profile, query_id="main")
+    spec = apply_template(
+        "executive_summary",
+        profile,
+        recs,
+        query_id="main",
+        theme_id="powerbi_classic",
+    )
+    snapshot = build_report_snapshot(
+        spec,
+        dataset_name="demo_sales",
+        single_page_a4=True,
+        include_data_tables=False,
+        df=df,
+    )
+    rendered_pages = render_snapshot(snapshot, {"main": df})
+    html_text = export_html_report(snapshot, rendered_pages).decode("utf-8")
+
+    left_specs, _ = partition_bento_visuals(spec.visuals)
+    left_block = html_text.split('<aside class="bento-left-rail">', 1)[1].split("</aside>", 1)[0]
+    for l_vis in left_specs:
+        assert f'data-visual-id="{l_vis.visual_id}"' in left_block
+
+    main_block = html_text.split('<main class="bento-main-grid', 1)[1].split("</main>", 1)[0]
+    row_blocks = main_block.split('<div class="grid-12">')[1:]
+    assert len(row_blocks) >= 2
+    for row_html in row_blocks:
+        spans = [int(m) for m in re.findall(r"grid-column:\s*span\s*(\d+);", row_html)]
+        assert sum(spans) == 12

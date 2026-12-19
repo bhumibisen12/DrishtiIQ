@@ -19,10 +19,12 @@ from drishtiiq.export import (
 from drishtiiq.logging_setup import get_logger
 from drishtiiq.report import (
     apply_filter_state,
+    apply_template,
     build_dataset_description,
     build_fallback_dashboard_spec,
     build_report_snapshot,
     get_dashboard_theme,
+    recommend_charts,
     render_snapshot,
     resolve_snapshot_pages,
 )
@@ -50,12 +52,28 @@ def render_export_page() -> None:
     approved_kpis = st.session_state.get("approved_kpis", [])
     spec = get_dashboard_spec()
     if spec is None:
-        spec = build_fallback_dashboard_spec(
-            kpis=approved_kpis,
-            query_data={"main": df},
-            user_goal=st.session_state.get("user_goal", "Analytics Dashboard"),
-            dataset_name=profile.dataset_name,
-        )
+        recs = recommend_charts(profile, query_id="main")
+        if recs:
+            spec = apply_template(
+                "executive_summary",
+                profile,
+                recs,
+                query_id="main",
+                theme_id="powerbi_classic",
+            )
+            spec = spec.model_copy(
+                update={
+                    "density": "compact",
+                    "visuals": [v for v in spec.visuals if v.chart_type != "table"],
+                }
+            )
+        else:
+            spec = build_fallback_dashboard_spec(
+                kpis=approved_kpis,
+                query_data={"main": df},
+                user_goal=st.session_state.get("user_goal", "Analytics Dashboard"),
+                dataset_name=profile.dataset_name,
+            )
         set_dashboard_spec(spec, record_history=False)
 
     filter_state = get_filter_state()
