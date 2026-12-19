@@ -44,6 +44,20 @@ def _render_file_upload_tab() -> None:
     if uploaded is None:
         return
 
+    header_choice = st.radio(
+        "Header Row",
+        options=["Auto-detect", "First row is header", "No header (generate column_0...)"],
+        horizontal=True,
+        key="home_header_mode",
+    )
+    has_header_opt: bool | None = (
+        True
+        if header_choice == "First row is header"
+        else False
+        if header_choice.startswith("No header")
+        else None
+    )
+
     if st.button("Ingest Uploaded File", type="primary", key="btn_ingest_upload"):
         settings = get_settings()
         if uploaded.size > settings.max_file_size_bytes:
@@ -58,7 +72,7 @@ def _render_file_upload_tab() -> None:
                 with tempfile.TemporaryDirectory() as tmp_dir:
                     tmp_path = Path(tmp_dir) / f"upload{suffix}"
                     tmp_path.write_bytes(uploaded.getvalue())
-                    result = ingest_file(tmp_path, dataset_id=dataset_id)
+                    result = ingest_file(tmp_path, dataset_id=dataset_id, has_header=has_header_opt)
                 first_table = next(iter(result.tables.keys()))
                 set_ingested_dataset(result, table_name=first_table)
                 st.success(

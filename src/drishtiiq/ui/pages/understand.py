@@ -68,6 +68,12 @@ def render_understand_page() -> None:
 
     if understanding.column_descriptions:
         st.subheader("Column Meanings")
+        col_names = [d.column_name for d in understanding.column_descriptions]
+        if any(name.strip().lstrip("+-").replace(".", "", 1).isdigit() for name in col_names):
+            st.warning(
+                "Some column names look like raw numeric row values. If your file lacks a header "
+                "row, re-upload on **Home / Upload** with **No header (generate column_0...)**."
+            )
         desc_df = pd.DataFrame(
             [
                 {"Column": d.column_name, "Description": d.description}

@@ -177,10 +177,66 @@ def _is_numeric_token(value: Any) -> bool:
     return bool(text and _NUMERIC_PATTERN.match(text))
 
 
-def _detect_header_row(rows: list[list[Any]]) -> int:
-    """Return the 0-based index of the most likely header row among sample rows."""
+def _is_year_token(value: Any) -> bool:
+    """Return True when a cell looks like a standalone 4-digit year header (e.g. 2024)."""
+    text = str(value).strip()
+    return bool(re.fullmatch(r"(19\d{2}|20\d{2}|2100)", text))
+
+
+def _row_looks_like_data(rows: list[list[Any]], candidate_idx: int) -> bool:
+    """Heuristic check returning True when `rows[candidate_idx]` looks like data, not headers."""
+    candidate = rows[candidate_idx]
+    trimmed = [
+        str(cell).strip()
+        for cell in candidate
+        if cell is not None
+        and not (isinstance(cell, float) and pd.isna(cell))
+        and str(cell).strip() != ""
+    ]
+    if not trimmed:
+        return True
+
+    # Pure non-year numbers (e.g. IDs like 22 or prices like 49900) strongly indicate data rows.
+    for val in trimmed:
+        if _is_numeric_token(val) and not _is_year_token(val):
+            return True
+
+    # Very long prose/descriptions (e.g. product titles > 60 chars) indicate data rows.
+    if any(len(val) > 60 for val in trimmed):
+        return True
+
+    # Compare against subsequent rows: repeated identical cell values in the same column
+    # (e.g. "Intel", "DDR4 RAM", "8 GB") indicate categorical data rather than column names.
+    following = rows[candidate_idx + 1 : candidate_idx + 15]
+    if following:
+        col_count = len(candidate)
+        for col_idx in range(col_count):
+            raw = candidate[col_idx]
+            if raw is None or (isinstance(raw, float) and pd.isna(raw)):
+                continue
+            cell_str = str(raw).strip()
+            if not cell_str:
+                continue
+            for next_row in following:
+                if col_idx < len(next_row):
+                    next_raw = next_row[col_idx]
+                    is_valid = next_raw is not None and not (
+                        isinstance(next_raw, float) and pd.isna(next_raw)
+                    )
+                    if is_valid and str(next_raw).strip() == cell_str:
+                        return True
+
+    return False
+
+
+def _detect_header_row(
+    rows: list[list[Any]],
+    *,
+    has_header: bool | None = None,
+) -> int | None:
+    """Return the 0-based header row index, or `None` when the table is headerless."""
     if not rows:
-        return 0
+        return None if has_header is False else 0
 
     non_empty_counts: list[int] = []
     for row in rows[:25]:
@@ -194,8 +250,13 @@ def _detect_header_row(rows: list[list[Any]]) -> int:
         else max(non_empty_counts, default=1)
     )
 
-    best_idx = 0
+    if has_header is False:
+        return None
+
+    best_idx: int | None = None
     best_score = -1.0
+    fallback_idx = 0
+    fallback_score = -1.0
     for idx, row in enumerate(rows[:25]):
         trimmed = [
             str(cell).strip()
@@ -211,16 +272,25 @@ def _detect_header_row(rows: list[list[Any]]) -> int:
         uniqueness_ratio = len(set(trimmed)) / len(trimmed)
         width_match = 1.0 if len(trimmed) == target_width else 0.5
         score = width_match * 2.0 + non_numeric_ratio + uniqueness_ratio
+        if score > fallback_score:
+            fallback_score = score
+            fallback_idx = idx
+        if has_header is None and _row_looks_like_data(rows, idx):
+            continue
         if score > best_score:
             best_score = score
             best_idx = idx
 
+    if has_header is True:
+        return fallback_idx
     return best_idx
 
 
 def _ingest_csv(
     file_path: Path,
     raw_dir: Path,
+    *,
+    has_header: bool | None = None,
 ) -> tuple[dict[str, Path], dict[str, Any]]:
     """Parse a CSV file using detected encoding, delimiter, and header row."""
     raw_bytes = file_path.read_bytes()
@@ -238,16 +308,35 @@ def _ingest_csv(
     parsed_sample: list[list[Any]] = [
         next(csv.reader([line], delimiter=delimiter)) for line in sample_texts
     ]
-    relative_header_idx = _detect_header_row(parsed_sample)
-    physical_header_idx = indexed_non_empty[relative_header_idx][0]
+    relative_header_idx = _detect_header_row(parsed_sample, has_header=has_header)
 
-    df = pd.read_csv(
-        io.StringIO(text),
-        sep=delimiter,
-        header=0,
-        skiprows=physical_header_idx,
-        skip_blank_lines=True,
-    )
+    if relative_header_idx is None:
+        widths = [len(row) for row in parsed_sample]
+        multi_widths = [w for w in widths if w >= 2]
+        target_width = Counter(multi_widths).most_common(1)[0][0] if multi_widths else widths[0]
+        first_data_rel = next(
+            (i for i, row in enumerate(parsed_sample) if len(row) >= max(1, target_width - 1)),
+            0,
+        )
+        physical_start_idx = indexed_non_empty[first_data_rel][0]
+        df = pd.read_csv(
+            io.StringIO(text),
+            sep=delimiter,
+            header=None,
+            skiprows=physical_start_idx,
+            skip_blank_lines=True,
+        )
+        df.columns = [f"column_{i}" for i in range(len(df.columns))]
+        physical_header_idx: int | None = None
+    else:
+        physical_header_idx = indexed_non_empty[relative_header_idx][0]
+        df = pd.read_csv(
+            io.StringIO(text),
+            sep=delimiter,
+            header=0,
+            skiprows=physical_header_idx,
+            skip_blank_lines=True,
+        )
     if df.empty and len(df.columns) == 0:
         raise IngestionError(f"CSV produced an empty table: {file_path}")
 
@@ -255,6 +344,7 @@ def _ingest_csv(
     metadata = {
         "encoding": encoding,
         "delimiter": delimiter,
+        "has_header": physical_header_idx is not None,
         "header_row": physical_header_idx,
         "tables": {
             "data": {"rows": int(len(df)), "columns": int(len(df.columns))},
@@ -263,16 +353,24 @@ def _ingest_csv(
     return {"data": parquet_path}, metadata
 
 
-def _parse_excel_sheet(raw_sheet: pd.DataFrame) -> tuple[pd.DataFrame, int] | None:
+def _parse_excel_sheet(
+    raw_sheet: pd.DataFrame,
+    *,
+    has_header: bool | None = None,
+) -> tuple[pd.DataFrame, int | None] | None:
     """Detect header row in a raw Excel sheet and return cleaned DataFrame."""
     trimmed = raw_sheet.dropna(how="all").dropna(axis=1, how="all")
     if trimmed.empty:
         return None
 
     rows = trimmed.values.tolist()
-    rel_header_idx = _detect_header_row(rows)
-    header_values = rows[rel_header_idx]
+    rel_header_idx = _detect_header_row(rows, has_header=has_header)
+    if rel_header_idx is None:
+        df = pd.DataFrame(rows, columns=[f"column_{i}" for i in range(trimmed.shape[1])])
+        df = df.dropna(how="all").reset_index(drop=True)
+        return df, None
 
+    header_values = rows[rel_header_idx]
     data_rows = rows[rel_header_idx + 1 :]
     df = pd.DataFrame(data_rows, columns=header_values)
     df = df.dropna(how="all").reset_index(drop=True)
@@ -283,6 +381,8 @@ def _ingest_excel(
     file_path: Path,
     raw_dir: Path,
     sheet_names: list[str] | None = None,
+    *,
+    has_header: bool | None = None,
 ) -> tuple[dict[str, Path], dict[str, Any]]:
     """Ingest one or more sheets from an XLSX workbook as separate Parquet files."""
     with pd.ExcelFile(file_path, engine="openpyxl") as excel_file:
@@ -301,7 +401,7 @@ def _ingest_excel(
 
         for sheet in target_sheets:
             raw_df = excel_file.parse(sheet_name=sheet, header=None)
-            parsed = _parse_excel_sheet(raw_df)
+            parsed = _parse_excel_sheet(raw_df, has_header=has_header)
             if parsed is None:
                 logger.warning(f"Skipping empty Excel sheet '{sheet}' in {file_path.name}")
                 continue
@@ -316,6 +416,7 @@ def _ingest_excel(
             tables[safe_sheet] = parquet_path
             sheet_meta[safe_sheet] = {
                 "original_sheet": sheet,
+                "has_header": header_row is not None,
                 "header_row": header_row,
                 "rows": int(len(df)),
                 "columns": int(len(df.columns)),
@@ -353,6 +454,7 @@ def ingest_file(
     max_size_bytes: int | None = None,
     allowed_extensions: tuple[str, ...] | None = None,
     sheet_names: list[str] | None = None,
+    has_header: bool | None = None,
 ) -> IngestionResult:
     """Ingest a CSV, XLSX, or Parquet file into immutable raw Parquet storage."""
     settings = get_settings()
@@ -372,10 +474,12 @@ def ingest_file(
 
     if ext == ".csv":
         source_type = "csv"
-        tables, metadata = _ingest_csv(path, raw_dir)
+        tables, metadata = _ingest_csv(path, raw_dir, has_header=has_header)
     elif ext == ".xlsx":
         source_type = "excel"
-        tables, metadata = _ingest_excel(path, raw_dir, sheet_names=sheet_names)
+        tables, metadata = _ingest_excel(
+            path, raw_dir, sheet_names=sheet_names, has_header=has_header
+        )
     elif ext == ".parquet":
         source_type = "parquet"
         tables, metadata = _ingest_parquet(path, raw_dir)

@@ -146,3 +146,55 @@ def test_ingest_database_via_sqlalchemy(tmp_path: Path) -> None:
             dataset_id="sqlite_missing",
             raw_root=tmp_path / "raw",
         )
+
+
+def test_ingest_headerless_csv_with_numeric_and_long_text_rows(tmp_path: Path) -> None:
+    """Headerless CSV (row 0 has numbers/descriptions) generates column_0..N and keeps row 0."""
+    csv_path = tmp_path / "laptops_no_header.csv"
+    row0 = (
+        "22,Lenovo,Lenovo Ideapad Gaming 3 15IHU6 (82K101PCIN) Laptop "
+        "(15.6 Inch | Core i5 11th Gen),49900,Intel Core i5 (11th Gen),"
+        "Intel,16 GB Expandable,8 GB,DDR4 RAM"
+    )
+    row1 = (
+        "23,HP,HP Pavilion 15-eg2009TU Laptop,58990,Intel Core i5 (12th Gen),"
+        "Intel,16 GB Expandable,8 GB,DDR4 RAM"
+    )
+    csv_path.write_text("\n".join([row0, row1]) + "\n", encoding="utf-8")
+
+    result = ingest_file(csv_path, dataset_id="headerless_laptops", raw_root=tmp_path / "raw")
+    assert result.metadata["has_header"] is False
+    assert result.metadata["header_row"] is None
+
+    df = pd.read_parquet(result.tables["data"])
+    assert list(df.columns) == [f"column_{i}" for i in range(9)]
+    assert len(df) == 2
+    assert int(df.loc[0, "column_0"]) == 22
+    assert df.loc[0, "column_1"] == "Lenovo"
+    assert int(df.loc[0, "column_3"]) == 49900
+
+
+def test_ingest_headerless_excel_and_explicit_header_override(tmp_path: Path) -> None:
+    """Headerless XLSX generates column_0..N and explicit `has_header` overrides work."""
+    xlsx_path = tmp_path / "headerless.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append([101, "North", 500.0])
+    ws.append([102, "South", 750.0])
+    wb.save(xlsx_path)
+
+    res_auto = ingest_file(xlsx_path, dataset_id="xlsx_no_hdr", raw_root=tmp_path / "raw")
+    assert res_auto.metadata["sheets"]["Sheet"]["has_header"] is False
+    df_auto = pd.read_parquet(res_auto.tables["Sheet"])
+    assert list(df_auto.columns) == ["column_0", "column_1", "column_2"]
+    assert len(df_auto) == 2
+
+    csv_text = tmp_path / "text_only_no_header.csv"
+    csv_text.write_text("North,Electronics\nSouth,Software\n", encoding="utf-8")
+    res_forced_none = ingest_file(
+        csv_text, dataset_id="forced_no_hdr", raw_root=tmp_path / "raw", has_header=False
+    )
+    df_forced_none = pd.read_parquet(res_forced_none.tables["data"])
+    assert list(df_forced_none.columns) == ["column_0", "column_1"]
+    assert len(df_forced_none) == 2
